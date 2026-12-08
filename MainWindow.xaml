@@ -1,4 +1,4 @@
-﻿<Window x:Class="GlassDock.MainWindow"
+<Window x:Class="GlassDock.MainWindow"
 
         Title="AeroDock"
 
@@ -34,12 +34,7 @@
 
         Deactivated="Window_Deactivated"
 
-
         SnapsToDevicePixels="True">
-
-
-
-
 
     <!-- ================================= -->
     <!-- 点击外部关闭（本次新增，只加一个监听）  -->
@@ -54,7 +49,6 @@
     <!--   → 才调用现有展板关闭逻辑（带淡出动画）-->
     <!-- 九点阵原有的打开 / 关闭逻辑一行未改   -->
     <!-- ================================= -->
-
 
     <!-- ================================= -->
     <!-- 点击外部关闭（第二个监听）            -->
@@ -74,7 +68,6 @@
     <!-- 九点阵、拖拽、收缩成圆、托盘一行未改   -->
     <!-- ================================= -->
 
-
     <Window.Resources>
 
         <!-- ================================= -->
@@ -84,7 +77,6 @@
         <!-- ================================= -->
 
         <local:ShellIconConverter x:Key="ShellIconConverter"/>
-
 
         <!-- ================================= -->
         <!-- 展板批量管理：小胶囊按钮样式            -->
@@ -173,9 +165,6 @@
 
     </Window.Resources>
 
-
-
-
     <Grid x:Name="RootGrid"
 
           AllowDrop="True"
@@ -202,11 +191,6 @@
         <!-- 收缩圆 / 拖拽 / 托盘 / 图标都不受影响   -->
         <!-- ================================= -->
 
-
-
-
-
-
         <!-- ================================= -->
         <!-- 大展板：九点按钮弹出的空白面板          -->
         <!-- 材质与 Dock 完全一致                  -->
@@ -225,7 +209,6 @@
         <!--       隔着通透的 Dock 看得到它从点阵里挤出来  -->
         <!-- ================================= -->
 
-
         <Border x:Name="LaunchBoard"
                 Width="900"
                 Height="650"
@@ -243,7 +226,6 @@
                 DragOver="Board_DragOver"
                 PreviewMouseMove="BoardDrag_Move"
                 SizeChanged="LaunchBoard_SizeChanged">
-
 
             <!-- ================================= -->
             <!-- 【当前生效】WPF 原生关键帧：从九点阵那一点"原地挤出"     -->
@@ -286,10 +268,9 @@
 
             </Border.RenderTransform>
 
-
             <Grid>
 
-                <!-- Acrylic 厚玻璃主体 -->
+                <!-- 液态透明玻璃主体（参考图同款：中间极清澈透底，边缘靠暗折射+白高光塑形） -->
 
                 <Border x:Name="LaunchBoardGlassBase"
                         CornerRadius="36"
@@ -299,21 +280,22 @@
 
                         <LinearGradientBrush
                             StartPoint="0,0"
-                            EndPoint="1,1">
+                            EndPoint="0,1">
 
-                            <!-- 顶部透射 -->
                             <GradientStop
-                                Color="#B8FFFFFF"
+                                Color="#18FFFFFF"
                                 Offset="0"/>
 
-                            <!-- 中间玻璃厚度 -->
                             <GradientStop
-                                Color="#70304050"
-                                Offset="0.35"/>
+                                Color="#06FFFFFF"
+                                Offset="0.32"/>
 
-                            <!-- 底部深色折射 -->
                             <GradientStop
-                                Color="#D0081018"
+                                Color="#0A0E1622"
+                                Offset="0.72"/>
+
+                            <GradientStop
+                                Color="#14FFFFFF"
                                 Offset="1"/>
 
                         </LinearGradientBrush>
@@ -323,49 +305,69 @@
                     <Border.Effect>
 
                         <DropShadowEffect
-                            BlurRadius="45"
-                            ShadowDepth="10"
-                            Opacity="0.35"/>
+                            BlurRadius="36"
+                            ShadowDepth="8"
+                            Direction="270"
+                            Color="#0A121E"
+                            Opacity="0.24"/>
 
                     </Border.Effect>
 
                 </Border>
 
-
-                <!-- 雾面层：展板模糊度滑块控制这一层的浓度 -->
+                <!-- 柔和雾面层：展板模糊度滑块控制这一层的浓度 -->
 
                 <Border x:Name="LaunchBoardGlassFog"
                         CornerRadius="36"
-                        Background="#FFFFFFFF"
                         Opacity="0"
-                        IsHitTestVisible="False"/>
+                        IsHitTestVisible="False">
 
+                    <Border.Background>
 
-                <!-- 内部玻璃透射层 -->
+                        <LinearGradientBrush
+                            StartPoint="0,0"
+                            EndPoint="0,1">
+
+                            <GradientStop
+                                Color="#B8FFFFFF"
+                                Offset="0"/>
+
+                            <GradientStop
+                                Color="#96F4F7FA"
+                                Offset="1"/>
+
+                        </LinearGradientBrush>
+
+                    </Border.Background>
+
+                </Border>
+
+                <!-- 柔和液态曲面透射层 -->
 
                 <Border x:Name="LaunchBoardGlassFrost"
                         CornerRadius="36"
-                        Opacity="0.45"
+                        Opacity="0.22"
                         IsHitTestVisible="False">
 
                     <Border.Background>
 
                         <RadialGradientBrush
-                            RadiusX="1.5"
-                            RadiusY="1.5"
-                            GradientOrigin="0.35,0.25">
+                            RadiusX="1.10"
+                            RadiusY="0.68"
+                            Center="0.30,0.06"
+                            GradientOrigin="0.30,0.02">
 
                             <GradientStop
-                                Color="#E8FFFFFF"
+                                Color="#44FFFFFF"
                                 Offset="0"/>
 
                             <GradientStop
-                                Color="#70FFFFFF"
-                                Offset="0.18"/>
+                                Color="#14FFFFFF"
+                                Offset="0.28"/>
 
                             <GradientStop
-                                Color="#25FFFFFF"
-                                Offset="0.55"/>
+                                Color="#00FFFFFF"
+                                Offset="0.65"/>
 
                             <GradientStop
                                 Color="#00FFFFFF"
@@ -377,8 +379,7 @@
 
                 </Border>
 
-
-                <!-- 柔和内部阴影 -->
+                <!-- 液态厚边弧面折射：顶/底极细微内折暗带 + 最底沿亮白回光（中段全透明） -->
 
                 <Border x:Name="LaunchBoardGlassInnerShadow"
                         CornerRadius="36"
@@ -391,15 +392,27 @@
                             EndPoint="0,1">
 
                             <GradientStop
-                                Color="#30FFFFFF"
+                                Color="#48FFFFFF"
                                 Offset="0"/>
 
                             <GradientStop
-                                Color="#00000000"
-                                Offset="0.45"/>
+                                Color="#1E101824"
+                                Offset="0.035"/>
 
                             <GradientStop
-                                Color="#70000000"
+                                Color="#00000000"
+                                Offset="0.12"/>
+
+                            <GradientStop
+                                Color="#00000000"
+                                Offset="0.86"/>
+
+                            <GradientStop
+                                Color="#200E1622"
+                                Offset="0.955"/>
+
+                            <GradientStop
+                                Color="#64FFFFFF"
                                 Offset="1"/>
 
                         </LinearGradientBrush>
@@ -408,12 +421,54 @@
 
                 </Border>
 
+                <!-- 边角微妙棱镜色散 + 丝滑斜向水膜微光 -->
 
-                <!-- 菲涅尔玻璃边缘 -->
+                <Border x:Name="LaunchBoardGlassHighlight"
+                        CornerRadius="36"
+                        Opacity="0.45"
+                        IsHitTestVisible="False">
+
+                    <Border.Background>
+
+                        <LinearGradientBrush
+                            StartPoint="0,0"
+                            EndPoint="1,1">
+
+                            <GradientStop
+                                Color="#28FFFFFF"
+                                Offset="0"/>
+
+                            <GradientStop
+                                Color="#10BCE4FF"
+                                Offset="0.14"/>
+
+                            <GradientStop
+                                Color="#00FFFFFF"
+                                Offset="0.35"/>
+
+                            <GradientStop
+                                Color="#00FFFFFF"
+                                Offset="0.72"/>
+
+                            <GradientStop
+                                Color="#0EFFD6EC"
+                                Offset="0.88"/>
+
+                            <GradientStop
+                                Color="#22FFFFFF"
+                                Offset="1"/>
+
+                        </LinearGradientBrush>
+
+                    </Border.Background>
+
+                </Border>
+
+                <!-- 外层暗折射轮廓边（全反射深色细边，让浅色背景也晶莹立体） -->
 
                 <Border x:Name="LaunchBoardGlassEdge"
                         CornerRadius="36"
-                        BorderThickness="1.5"
+                        BorderThickness="1.2"
                         IsHitTestVisible="False">
 
                     <Border.BorderBrush>
@@ -422,17 +477,20 @@
                             StartPoint="0,0"
                             EndPoint="1,1">
 
-                            <!-- 顶部白色折射 -->
                             <GradientStop
-                                Color="#E8FFFFFF"
+                                Color="#62182230"
                                 Offset="0"/>
 
                             <GradientStop
-                                Color="#55B8DFFF"
-                                Offset="0.45"/>
+                                Color="#4474A8CC"
+                                Offset="0.28"/>
 
                             <GradientStop
-                                Color="#A080A8FF"
+                                Color="#56141E2C"
+                                Offset="0.62"/>
+
+                            <GradientStop
+                                Color="#42222C3A"
                                 Offset="1"/>
 
                         </LinearGradientBrush>
@@ -441,13 +499,12 @@
 
                 </Border>
 
-
-                <!-- 内部玻璃高光线 -->
+                <!-- 内层紧贴暗边的液态纯白高光环（上下亮白、两侧自然通透） -->
 
                 <Border x:Name="LaunchBoardGlassInnerLine"
-                        CornerRadius="34"
-                        Margin="2"
-                        BorderThickness="1"
+                        CornerRadius="34.8"
+                        Margin="1.2"
+                        BorderThickness="1.8"
                         IsHitTestVisible="False">
 
                     <Border.BorderBrush>
@@ -457,15 +514,23 @@
                             EndPoint="0,1">
 
                             <GradientStop
-                                Color="#60FFFFFF"
+                                Color="#EBFFFFFF"
                                 Offset="0"/>
 
                             <GradientStop
-                                Color="#00FFFFFF"
-                                Offset="0.5"/>
+                                Color="#4AFFFFFF"
+                                Offset="0.22"/>
 
                             <GradientStop
-                                Color="#20FFFFFF"
+                                Color="#1CFFFFFF"
+                                Offset="0.50"/>
+
+                            <GradientStop
+                                Color="#44FFFFFF"
+                                Offset="0.78"/>
+
+                            <GradientStop
+                                Color="#DEFFFFFF"
                                 Offset="1"/>
 
                         </LinearGradientBrush>
@@ -495,10 +560,6 @@
                         IsHitTestVisible="False"
                         RenderOptions.BitmapScalingMode="HighQuality"/>
 
-
-
-
-
                 <!-- ====================================== -->
                 <!-- 展板内容层：iOS 灵动风格的应用槽位          -->
                 <!-- 布局：ItemsControl + WrapPanel          -->
@@ -511,14 +572,108 @@
 
                 <Grid x:Name="BoardContentLayer"
                       Panel.ZIndex="2"
-                      Margin="56,50,56,58"
+                      Margin="56,34,56,58"
                       Background="Transparent"
                       AllowDrop="True"
                       Drop="Board_Drop"
                       DragOver="Board_DragOver">
 
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 展板顶部极简水凝胶搜索框 -->
+                    <Border Grid.Row="0"
+                            Width="260"
+                            Height="34"
+                            Margin="0,0,0,14"
+                            HorizontalAlignment="Center"
+                            CornerRadius="17"
+                            BorderThickness="1">
+
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#1CFFFFFF" Offset="0"/>
+                                <GradientStop Color="#12080E18" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+
+                        <Border.BorderBrush>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#48FFFFFF" Offset="0"/>
+                                <GradientStop Color="#1CFFFFFF" Offset="0.55"/>
+                                <GradientStop Color="#30FFFFFF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.BorderBrush>
+
+                        <Grid Margin="12,0,8,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 搜索放大镜 -->
+                            <Path Grid.Column="0"
+                                  Data="M11,4 A7,7 0 1 0 11,18 A7,7 0 1 0 11,4 Z M16.2,16.2 L20,20"
+                                  Stroke="#C8FFFFFF"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="13"
+                                  Height="13"
+                                  Stretch="Uniform"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,8,0"
+                                  IsHitTestVisible="False"/>
+
+                            <TextBlock x:Name="BoardSearchPlaceholder"
+                                       Grid.Column="1"
+                                       Text="搜索展板应用..."
+                                       Foreground="#8CE8F4FF"
+                                       FontSize="12.5"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+
+                            <TextBox x:Name="BoardSearchBox"
+                                     Grid.Column="1"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="#F8FFFFFF"
+                                     CaretBrush="#FFFFFFFF"
+                                     SelectionBrush="#667CD4FF"
+                                     FontSize="12.5"
+                                     VerticalContentAlignment="Center"
+                                     Padding="0"
+                                     TextChanged="BoardSearchBox_TextChanged"/>
+
+                            <Border x:Name="BoardSearchClearButton"
+                                    Grid.Column="2"
+                                    Width="18"
+                                    Height="18"
+                                    CornerRadius="9"
+                                    Background="#36FFFFFF"
+                                    VerticalAlignment="Center"
+                                    Cursor="Hand"
+                                    Visibility="Collapsed"
+                                    MouseLeftButtonUp="BoardSearchClearButton_Click">
+                                <TextBlock Text="×"
+                                           Foreground="#F0FFFFFF"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Margin="0,-1,0,0"
+                                           IsHitTestVisible="False"/>
+                            </Border>
+                        </Grid>
+
+                    </Border>
+
                     <!-- 垂直滚动：滚轮往下就是第二页（不做翻页动画） -->
                     <ScrollViewer x:Name="BoardScroll"
+                                  Grid.Row="1"
                                   HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Hidden"
                                   Focusable="False"
@@ -545,9 +700,7 @@
                                             Height="80"
                                             Margin="20"
                                             CornerRadius="24"
-                                            Background="#26FFFFFF"
-                                            BorderThickness="1"
-                                            BorderBrush="#5CFFFFFF"
+                                            BorderThickness="1.2"
                                             RenderTransformOrigin="0.5,0.5"
                                             AllowDrop="True"
                                             Drop="Board_Drop"
@@ -558,6 +711,22 @@
                                             MouseLeftButtonUp="BoardIcon_Click"
                                             MouseRightButtonUp="BoardIcon_Delete">
 
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#14FFFFFF" Offset="0"/>
+                                                <GradientStop Color="#05FFFFFF" Offset="0.5"/>
+                                                <GradientStop Color="#12FFFFFF" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+
+                                        <Border.BorderBrush>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#4C182230" Offset="0"/>
+                                                <GradientStop Color="#2C1A2430" Offset="0.5"/>
+                                                <GradientStop Color="#44182230" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.BorderBrush>
+
                                         <!-- 悬停放大锚点：代码驱动 1.0 → 1.1 -->
                                         <Border.RenderTransform>
                                             <ScaleTransform ScaleX="1"
@@ -566,21 +735,30 @@
 
                                         <!-- 柔和发光：图标不是一张干瘪的平图 -->
                                         <Border.Effect>
-                                            <DropShadowEffect BlurRadius="26"
-                                                              ShadowDepth="6"
+                                            <DropShadowEffect BlurRadius="20"
+                                                              ShadowDepth="4"
                                                               Direction="270"
-                                                              Opacity="0.34"
-                                                              Color="#050A14"/>
+                                                              Opacity="0.22"
+                                                              Color="#08101C"/>
                                         </Border.Effect>
 
                                         <Grid>
 
-                                            <!-- 内侧玻璃折射 -->
-                                            <Border CornerRadius="22"
-                                                    Background="#1CFFFFFF"
-                                                    IsHitTestVisible="False"/>
+                                            <!-- 内层水滴亮白高光环 -->
+                                            <Border CornerRadius="22.8"
+                                                    Margin="0.5"
+                                                    BorderThickness="1.3"
+                                                    IsHitTestVisible="False">
+                                                <Border.BorderBrush>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#CCFFFFFF" Offset="0"/>
+                                                        <GradientStop Color="#22FFFFFF" Offset="0.48"/>
+                                                        <GradientStop Color="#B8FFFFFF" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Border.BorderBrush>
+                                            </Border>
 
-                                            <!-- 半透明液态玻璃高光：悬停时淡入 -->
+                                            <!-- 半透明水凝胶高光：悬停时淡入 -->
                                             <Border x:Name="BoardIconGlow"
                                                     CornerRadius="22"
                                                     Opacity="0"
@@ -590,11 +768,11 @@
                                                     <LinearGradientBrush StartPoint="0,0"
                                                                          EndPoint="0.75,1">
 
-                                                        <GradientStop Color="#85FFFFFF"
+                                                        <GradientStop Color="#52FFFFFF"
                                                                       Offset="0"/>
 
-                                                        <GradientStop Color="#3AFFFFFF"
-                                                                      Offset="0.42"/>
+                                                        <GradientStop Color="#1CFFFFFF"
+                                                                      Offset="0.45"/>
 
                                                         <GradientStop Color="#00FFFFFF"
                                                                       Offset="1"/>
@@ -765,10 +943,6 @@
 
                                             </Grid>
 
-
-
-
-
                                         </Grid>
 
                                     </Border>
@@ -816,7 +990,6 @@
 
                 </Grid>
 
-
                 <!-- 前两页指示点：内容超过一页才亮，贴着右下角 -->
                 <StackPanel x:Name="BoardPageDots"
                             Panel.ZIndex="2"
@@ -842,7 +1015,6 @@
 
                 </StackPanel>
 
-
                 <!-- 一句话反馈：淡入 → 停留 → 自动淡出（不用定时器） -->
                 <TextBlock x:Name="BoardStatus"
                            Panel.ZIndex="2"
@@ -864,7 +1036,6 @@
                         Margin="0,18,24,0"
                         Style="{StaticResource BoardBatchButtonStyle}"
                         Click="BoardManageButton_Click"/>
-
 
                 <!-- 批量操作栏：进入管理模式才出现 -->
                 <Border x:Name="BoardBatchBar"
@@ -904,13 +1075,9 @@
 
                 </Border>
 
-
             </Grid>
 
         </Border>
-
-
-
 
         <!-- ================================= -->
         <!-- 渲染缓存 CacheMode=BitmapCache      -->
@@ -951,18 +1118,11 @@
 
                 MouseMove="Dock_MouseMove">
 
-
-
-
-
-
             <Border.RenderTransform>
-
 
                 <TranslateTransform x:Name="DockTransform"
 
                                     Y="0"/>
-
 
             </Border.RenderTransform>
             <!-- ================================= -->
@@ -976,7 +1136,6 @@
             <!-- 展开 / 收敛 / 正圆 三种状态都贴得住        -->
             <!-- ================================= -->
 
-
             <Border.Clip>
 
                 <RectangleGeometry x:Name="DockClip"
@@ -985,8 +1144,6 @@
                                    RadiusY="50"/>
 
             </Border.Clip>
-
-
 
             <!-- ================================= -->
             <!-- 右键菜单已移除                         -->
@@ -997,350 +1154,187 @@
             <!-- 图标右键删除等原有行为完全不受影响       -->
             <!-- ================================= -->
 
-
-
-
-
-
-
-
-
             <Grid>
-
-
-
-
-
 
                 <!-- ================================= -->
                 <!-- Acrylic 厚玻璃主体 -->
                 <!-- ================================= -->
 
-
-
                 <Border CornerRadius="50"
-
                         x:Name="DockGlassBase"
-
                         IsHitTestVisible="False">
-
-
-
-
 
                     <Border.Background>
 
-
                         <LinearGradientBrush
-
                             StartPoint="0,0"
-
-                            EndPoint="1,1">
-
-
-
-
-
-                            <!-- 顶部透射 -->
+                            EndPoint="0,1">
 
                             <GradientStop
-
-                                Color="#B8FFFFFF"
-
+                                Color="#18FFFFFF"
                                 Offset="0"/>
 
-
-
-
-
-
-
-                            <!-- 中间玻璃厚度 -->
+                            <GradientStop
+                                Color="#06FFFFFF"
+                                Offset="0.32"/>
 
                             <GradientStop
-
-                                Color="#70304050"
-
-                                Offset="0.35"/>
-
-
-
-
-
-
-
-                            <!-- 底部深色折射 -->
+                                Color="#0A0E1622"
+                                Offset="0.72"/>
 
                             <GradientStop
-
-                                Color="#D0081018"
-
+                                Color="#14FFFFFF"
                                 Offset="1"/>
-
-
-
-
 
                         </LinearGradientBrush>
 
-
                     </Border.Background>
-
-
-
-
-
-
-
 
                     <Border.Effect>
 
-
                         <DropShadowEffect
-
-                            BlurRadius="45"
-
-                            ShadowDepth="10"
-
-                            Opacity="0.35"/>
-
+                            BlurRadius="34"
+                            ShadowDepth="8"
+                            Direction="270"
+                            Color="#0A121E"
+                            Opacity="0.24"/>
 
                     </Border.Effect>
 
-
-
-
-
                 </Border>
-
-
-
-
-
-
-
 
                 <!-- ================================= -->
                 <!-- 壁纸色调层：跟随壁纸主色（默认不显示） -->
                 <!-- ================================= -->
 
-
-
                 <Border CornerRadius="50"
-
                         x:Name="DockGlassTint"
-
                         Opacity="0"
-
                         IsHitTestVisible="False">
 
                     <Border.Background>
-
 
                         <SolidColorBrush
-
                             x:Name="DockGlassTintBrush"
-
                             Color="#FFFFFFFF"/>
 
-
                     </Border.Background>
-
 
                 </Border>
 
-
-
                 <!-- ================================= -->
-                <!-- 雾面层：模糊滑块控制这一层的浓度     -->
+                <!-- 柔和雾面层：模糊滑块控制这一层的浓度 -->
                 <!-- ================================= -->
-
-
 
                 <Border CornerRadius="50"
-
                         x:Name="DockGlassFog"
-
-                        Background="#FFFFFFFF"
-
                         Opacity="0"
-
-                        IsHitTestVisible="False"/>
-
-
-
-                <!-- ================================= -->
-                <!-- 内部玻璃透射层 -->
-                <!-- ================================= -->
-
-
-
-                <Border CornerRadius="50"
-
-                        x:Name="DockGlassFrost"
-
-                        Opacity="0.45"
-
                         IsHitTestVisible="False">
 
-
-
-
-
                     <Border.Background>
-
-
-                        <RadialGradientBrush x:Name="GlassBrush"
-
-                                             RadiusX="1.5"
-
-                                             RadiusY="1.5"
-
-                                             GradientOrigin="0.35,0.25">
-
-
-
-
-
-                            <GradientStop
-
-                                Color="#E8FFFFFF"
-
-                                Offset="0"/>
-
-
-
-
-
-
-
-                            <GradientStop
-
-                                Color="#70FFFFFF"
-
-                                Offset="0.18"/>
-
-
-
-
-
-
-
-                            <GradientStop
-
-                                Color="#25FFFFFF"
-
-                                Offset="0.55"/>
-
-
-
-
-
-
-
-                            <GradientStop
-
-                                Color="#00FFFFFF"
-
-                                Offset="1"/>
-
-
-
-
-
-                        </RadialGradientBrush>
-
-
-                    </Border.Background>
-
-
-
-                </Border>
-
-
-
-
-
-
-
-
-
-                <!-- ================================= -->
-                <!-- 柔和内部阴影 -->
-                <!-- ================================= -->
-
-
-
-                <Border CornerRadius="50"
-
-                        x:Name="DockGlassInnerShadow"
-
-                        IsHitTestVisible="False">
-
-
-
-
-
-                    <Border.Background>
-
 
                         <LinearGradientBrush
-
                             StartPoint="0,0"
-
                             EndPoint="0,1">
 
-
-
-
-
                             <GradientStop
-
-                                Color="#30FFFFFF"
-
+                                Color="#B8FFFFFF"
                                 Offset="0"/>
 
-
-
-
-
-
-
                             <GradientStop
-
-                                Color="#00000000"
-
-                                Offset="0.45"/>
-
-
-
-
-
-
-
-                            <GradientStop
-
-                                Color="#70000000"
-
+                                Color="#96F4F7FA"
                                 Offset="1"/>
-
-
-
-
 
                         </LinearGradientBrush>
 
+                    </Border.Background>
+
+                </Border>
+
+                <!-- ================================= -->
+                <!-- 柔和液态曲面透射层 -->
+                <!-- ================================= -->
+
+                <Border CornerRadius="50"
+                        x:Name="DockGlassFrost"
+                        Opacity="0.22"
+                        IsHitTestVisible="False">
+
+                    <Border.Background>
+
+                        <RadialGradientBrush x:Name="GlassBrush"
+                                             RadiusX="1.10"
+                                             RadiusY="0.70"
+                                             GradientOrigin="0.35,0.06">
+
+                            <GradientStop
+                                Color="#44FFFFFF"
+                                Offset="0"/>
+
+                            <GradientStop
+                                Color="#14FFFFFF"
+                                Offset="0.28"/>
+
+                            <GradientStop
+                                Color="#00FFFFFF"
+                                Offset="0.65"/>
+
+                            <GradientStop
+                                Color="#00FFFFFF"
+                                Offset="1"/>
+
+                        </RadialGradientBrush>
 
                     </Border.Background>
 
+                </Border>
 
+                <!-- ================================= -->
+                <!-- 液态厚边弧面折射：顶/底极细微内折暗带 + 最底沿亮白回光 -->
+                <!-- ================================= -->
+
+                <Border CornerRadius="50"
+                        x:Name="DockGlassInnerShadow"
+                        IsHitTestVisible="False">
+
+                    <Border.Background>
+
+                        <LinearGradientBrush
+                            StartPoint="0,0"
+                            EndPoint="0,1">
+
+                            <GradientStop
+                                Color="#50FFFFFF"
+                                Offset="0"/>
+
+                            <GradientStop
+                                Color="#20101824"
+                                Offset="0.07"/>
+
+                            <GradientStop
+                                Color="#00000000"
+                                Offset="0.22"/>
+
+                            <GradientStop
+                                Color="#00000000"
+                                Offset="0.78"/>
+
+                            <GradientStop
+                                Color="#220E1622"
+                                Offset="0.93"/>
+
+                            <GradientStop
+                                Color="#68FFFFFF"
+                                Offset="1"/>
+
+                        </LinearGradientBrush>
+
+                    </Border.Background>
 
                 </Border>
                                 <!-- ================================= -->
                 <!-- 动态流动高光层 -->
                 <!-- ================================= -->
-
-
 
                 <Border CornerRadius="50"
 
@@ -1350,12 +1344,7 @@
 
                         IsHitTestVisible="False">
 
-
-
-
-
                     <Border.Background>
-
 
                         <LinearGradientBrush x:Name="LightSweep"
 
@@ -1363,21 +1352,11 @@
 
                                              EndPoint="0,1">
 
-
-
-
-
                             <GradientStop
 
                                 Color="#00FFFFFF"
 
                                 Offset="0"/>
-
-
-
-
-
-
 
                             <GradientStop
 
@@ -1385,44 +1364,21 @@
 
                                 Offset="0.45"/>
 
-
-
-
-
-
-
                             <GradientStop
 
                                 Color="#00FFFFFF"
 
                                 Offset="1"/>
 
-
-
-
-
                         </LinearGradientBrush>
-
 
                     </Border.Background>
 
-
-
                 </Border>
-
-
-
-
-
-
-
-
 
                 <!-- ================================= -->
                 <!-- 液态折射波纹层 -->
                 <!-- ================================= -->
-
-
 
                 <Border CornerRadius="50"
 
@@ -1432,12 +1388,7 @@
 
                         IsHitTestVisible="False">
 
-
-
-
-
                     <Border.Background>
-
 
                         <RadialGradientBrush
 
@@ -1447,21 +1398,11 @@
 
                             GradientOrigin="0.7,0.3">
 
-
-
-
-
                             <GradientStop
 
                                 Color="#80FFFFFF"
 
                                 Offset="0"/>
-
-
-
-
-
-
 
                             <GradientStop
 
@@ -1469,210 +1410,96 @@
 
                                 Offset="0.3"/>
 
-
-
-
-
-
-
                             <GradientStop
 
                                 Color="#00FFFFFF"
 
                                 Offset="1"/>
-
-
-
-
 
                         </RadialGradientBrush>
 
-
                     </Border.Background>
 
-
-
                 </Border>
 
-
-
-
-
-
-
-
-
                 <!-- ================================= -->
-                <!-- 菲涅尔玻璃边缘 -->
+                <!-- 外层暗折射轮廓边（全反射深色细边） -->
                 <!-- ================================= -->
-
-
 
                 <Border CornerRadius="50"
-
                         x:Name="DockGlassEdge"
-
-                        BorderThickness="1.5"
-
+                        BorderThickness="1.2"
                         IsHitTestVisible="False">
-
-
-
-
 
                     <Border.BorderBrush>
 
-
                         <LinearGradientBrush
-
                             StartPoint="0,0"
-
                             EndPoint="1,1">
 
-
-
-
-
-                            <!-- 顶部白色折射 -->
-
                             <GradientStop
-
-                                Color="#E8FFFFFF"
-
+                                Color="#62182230"
                                 Offset="0"/>
 
-
-
-
-
-
-
-                            <!-- 中间透明 -->
+                            <GradientStop
+                                Color="#4474A8CC"
+                                Offset="0.28"/>
 
                             <GradientStop
-
-                                Color="#55B8DFFF"
-
-                                Offset="0.45"/>
-
-
-
-
-
-
-
-                            <!-- 底部蓝紫折射 -->
+                                Color="#56141E2C"
+                                Offset="0.62"/>
 
                             <GradientStop
-
-                                Color="#A080A8FF"
-
+                                Color="#42222C3A"
                                 Offset="1"/>
-
-
-
-
 
                         </LinearGradientBrush>
 
-
                     </Border.BorderBrush>
-
-
 
                 </Border>
 
-
-
-
-
-
-
-
-
                 <!-- ================================= -->
-                <!-- 内部玻璃高光线 -->
+                <!-- 内层紧贴暗边的液态纯白高光环 -->
                 <!-- ================================= -->
 
-
-
-                <Border CornerRadius="50"
-
+                <Border CornerRadius="48.8"
                         x:Name="DockGlassInnerLine"
-
-                        Margin="2"
-
-                        BorderThickness="1"
-
+                        Margin="1.2"
+                        BorderThickness="1.8"
                         IsHitTestVisible="False">
-
-
-
-
 
                     <Border.BorderBrush>
 
-
                         <LinearGradientBrush
-
                             StartPoint="0,0"
-
                             EndPoint="0,1">
 
-
-
-
-
                             <GradientStop
-
-                                Color="#60FFFFFF"
-
+                                Color="#F0FFFFFF"
                                 Offset="0"/>
 
-
-
-
-
-
+                            <GradientStop
+                                Color="#4CFFFFFF"
+                                Offset="0.22"/>
 
                             <GradientStop
-
-                                Color="#00FFFFFF"
-
-                                Offset="0.5"/>
-
-
-
-
-
-
+                                Color="#1EFFFFFF"
+                                Offset="0.50"/>
 
                             <GradientStop
+                                Color="#46FFFFFF"
+                                Offset="0.78"/>
 
-                                Color="#20FFFFFF"
-
+                            <GradientStop
+                                Color="#E4FFFFFF"
                                 Offset="1"/>
-
-
-
-
 
                         </LinearGradientBrush>
 
-
                     </Border.BorderBrush>
 
-
-
                 </Border>
-
-
-
-
-
-
-
-
 
                 <!-- ================================= -->
                 <!-- 材质预设：极简纯色底（默认熄灭）      -->
@@ -1694,9 +1521,7 @@
                         IsHitTestVisible="False"/>
 
                 <!-- ================================= -->
-                <!-- 材质预设：高光质感斜向反光层          -->
-                <!-- 左上白 → 中段透明 → 右下微弱回光      -->
-                <!-- 只在 Glossy 预设下淡入，不参与命中    -->
+                <!-- 边角微妙棱镜色散 + 丝滑斜向水膜微光 -->
                 <!-- ================================= -->
 
                 <Border CornerRadius="50"
@@ -1706,11 +1531,12 @@
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0"
                                              EndPoint="1,1">
-                            <GradientStop Color="#66FFFFFF" Offset="0"/>
-                            <GradientStop Color="#22FFFFFF" Offset="0.28"/>
-                            <GradientStop Color="#00FFFFFF" Offset="0.55"/>
-                            <GradientStop Color="#14FFFFFF" Offset="0.78"/>
-                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                            <GradientStop Color="#2CFFFFFF" Offset="0"/>
+                            <GradientStop Color="#12BCE4FF" Offset="0.14"/>
+                            <GradientStop Color="#00FFFFFF" Offset="0.34"/>
+                            <GradientStop Color="#00FFFFFF" Offset="0.72"/>
+                            <GradientStop Color="#10FFD6EC" Offset="0.88"/>
+                            <GradientStop Color="#24FFFFFF" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
@@ -1718,8 +1544,6 @@
                 <!-- ================================= -->
                 <!-- 顶部拖动区域 -->
                 <!-- ================================= -->
-
-
 
                 <Border x:Name="DragArea"
 
@@ -1734,8 +1558,6 @@
                 <!-- 图标区域 -->
                 <!-- ================================= -->
 
-
-
                 <ItemsControl x:Name="IconPanel"
 
                               HorizontalAlignment="Center"
@@ -1748,39 +1570,19 @@
 
                               DragOver="Dock_DragOver">
 
-
-
-
-
-
                     <ItemsControl.ItemsPanel>
-
 
                         <ItemsPanelTemplate>
 
-
                             <StackPanel Orientation="Horizontal"/>
-
 
                         </ItemsPanelTemplate>
 
-
                     </ItemsControl.ItemsPanel>
-
-
-
-
-
-
 
                     <ItemsControl.ItemTemplate>
 
-
                         <DataTemplate>
-
-
-
-
 
                             <Border
 
@@ -1800,7 +1602,6 @@
 
                                 RenderTransformOrigin="0.5,0.5"
 
-
                                 MouseLeftButtonUp="Icon_Click"
 
                                 MouseRightButtonUp="Icon_Delete"
@@ -1809,13 +1610,7 @@
 
                                 MouseLeave="Icon_MouseLeaveWithTip">
 
-
-
-
-
-
                                 <Border.RenderTransform>
-
 
                                     <ScaleTransform
 
@@ -1823,17 +1618,9 @@
 
                                         ScaleY="1"/>
 
-
                                 </Border.RenderTransform>
 
-
-
-
-
-
-
                                 <Border.Effect>
-
 
                                     <DropShadowEffect
 
@@ -1843,22 +1630,11 @@
 
                                         Opacity="0.22"/>
 
-
                                 </Border.Effect>
-
-
-
-
-
 
                                 <Grid>
 
-
-
-
-
                                     <!-- 图标内部玻璃反射 -->
-
 
                                     <Border
 
@@ -1867,12 +1643,6 @@
                                         Background="#25FFFFFF"
 
                                         IsHitTestVisible="False"/>
-
-
-
-
-
-
 
                                     <Image
 
@@ -1904,37 +1674,15 @@
 
                                     </Image>
 
-
-
-
-
                                 </Grid>
-
-
-
-
 
                             </Border>
 
-
-
-
-
                         </DataTemplate>
-
-
-
-
 
                     </ItemsControl.ItemTemplate>
 
-
-
-
-
-
                 </ItemsControl>
-
 
                 <!-- ================================= -->
                 <!-- 九点点阵：启动板按钮                  -->
@@ -1942,7 +1690,6 @@
                 <!-- 点击：打开 / 关闭上方大展板            -->
                 <!-- 按住：沿用 Dock 的全局拖动             -->
                 <!-- ================================= -->
-
 
                 <Border x:Name="LaunchButton"
                         Width="62"
@@ -2023,14 +1770,10 @@
 
                 </Border>
 
-
-
-
                 <!-- ================================= -->
                 <!-- 收起按钮：iOS 风格左向小箭头        -->
                 <!-- 半透明 · 圆头线条 · 点击收起        -->
                 <!-- ================================= -->
-
 
                 <!-- ================================= -->
                 <!-- 设置按钮：半透明小齿轮               -->
@@ -2042,8 +1785,6 @@
                 <!-- 看不见也点不到，下面 4 个鼠标事件已全部摘掉        -->
                 <!-- 悬停：放大 + 提亮 · 点击：材质面板（已下线）        -->
                 <!-- ================================= -->
-
-
 
                 <Border x:Name="SettingsButton"
 
@@ -2071,9 +1812,7 @@
 
                         ToolTipService.IsEnabled="False">
 
-
                     <Border.RenderTransform>
-
 
                         <ScaleTransform
 
@@ -2083,12 +1822,9 @@
 
                             ScaleY="1"/>
 
-
                     </Border.RenderTransform>
 
-
                     <Grid>
-
 
                         <Grid x:Name="SettingsGearGroup"
 
@@ -2096,9 +1832,7 @@
 
                               IsHitTestVisible="False">
 
-
                             <!-- 齿轮轮廓：32 点折线齿轮（不用圆弧，渲染最稳） -->
-
 
                             <Path
 
@@ -2120,9 +1854,7 @@
 
                                 Data="M 18.73,10.07 L 21.28,10.53 L 21.28,13.47 L 18.73,13.93 L 18.12,15.39 L 19.60,17.53 L 17.53,19.60 L 15.39,18.12 L 13.93,18.73 L 13.47,21.28 L 10.53,21.28 L 10.07,18.73 L 8.61,18.12 L 6.47,19.60 L 4.40,17.53 L 5.88,15.39 L 5.27,13.93 L 2.72,13.47 L 2.72,10.53 L 5.27,10.07 L 5.88,8.61 L 4.40,6.47 L 6.47,4.40 L 8.61,5.88 L 10.07,5.27 L 10.53,2.72 L 13.47,2.72 L 13.93,5.27 L 15.39,5.88 L 17.53,4.40 L 19.60,6.47 L 18.12,8.61 Z"/>
 
-
                             <!-- 齿轮中心孔 -->
-
 
                             <Ellipse
 
@@ -2138,16 +1870,11 @@
 
                                 StrokeThickness="1.6"/>
 
-
                         </Grid>
-
 
                     </Grid>
 
-
                 </Border>
-
-
 
                 <Border x:Name="CollapseButton"
 
@@ -2172,7 +1899,6 @@
                         MouseEnter="CollapseButton_MouseEnter"
 
                         MouseLeave="CollapseButton_MouseLeave">
-
 
                     <Path x:Name="CollapseArrow"
 
@@ -2202,11 +1928,7 @@
 
                           Data="M 10,1 L 1,10 L 10,19"/>
 
-
                 </Border>
-
-
-
 
                 <!-- ================================= -->
                 <!-- 收起后的小 Logo                     -->
@@ -2214,7 +1936,6 @@
                 <!-- 换图标：在 Canvas 里加减 Path 即可   -->
                 <!-- 双击还原展开                        -->
                 <!-- ================================= -->
-
 
                 <Border x:Name="CollapseLogo"
 
@@ -2242,7 +1963,6 @@
 
                         MouseLeftButtonDown="CollapseLogo_MouseDown">
 
-
                     <!-- ================================= -->
                     <!-- 圆里 Logo 缓慢自转（只在收起状态转）   -->
                     <!-- 只动 RotateTransform.Angle 一个属性   -->
@@ -2258,7 +1978,6 @@
                     <!-- 否则每帧重新吸附会带来约 1px 的微抖    -->
                     <!-- ================================= -->
 
-
                     <Border.RenderTransform>
 
                         <TransformGroup>
@@ -2273,8 +1992,6 @@
 
                             <RotateTransform x:Name="CollapseLogoRotate"
                                              Angle="0"/>
-
-
 
                             <!-- ============================= -->
                             <!-- 展开瞬间的锚定位移（新增，其它用途一律不用） -->
@@ -2293,10 +2010,6 @@
                         </TransformGroup>
 
                     </Border.RenderTransform>
-
-
-
-
 
                     <!-- Lucide "webhook" 图标        -->
                     <!-- 24x24 描边式，stroke-width 2  -->
@@ -2326,7 +2039,6 @@
 
                             Opacity="0.95">
 
-
                         <!-- ================================= -->
                         <!-- 居中校正：Logo 能绕正中心自转的前提       -->
                         <!-- 关键是让「视觉重心」压在转轴 (12,12) 上   -->
@@ -2347,17 +2059,12 @@
                         <!-- Viewbox 缩放比例与图标大小完全不受影响    -->
                         <!-- ================================= -->
 
-
                         <Canvas.RenderTransform>
 
                             <TranslateTransform X="0"
                                                 Y="-1.245"/>
 
                         </Canvas.RenderTransform>
-
-
-
-
 
                         <Path Width="24"
 
@@ -2379,7 +2086,6 @@
 
                               Data="M 18,16.98 h -5.99 c -1.1,0 -1.95,0.94 -2.48,1.9 A 4,4 0 0 1 2,17 c 0.01,-0.7 0.2,-1.4 0.57,-2"/>
 
-
                         <Path Width="24"
 
                               Height="24"
@@ -2399,7 +2105,6 @@
                               StrokeLineJoin="Round"
 
                               Data="M 6,17 l 3.13,-5.78 c 0.53,-0.97 0.1,-2.18 -0.5,-3.1 a 4,4 0 1 1 6.89,-4.06"/>
-
 
                         <Path Width="24"
 
@@ -2421,21 +2126,13 @@
 
                               Data="M 12,6 l 3.13,5.73 C 15.66,12.7 16.9,13 18,13 a 4,4 0 0 1 0,8"/>
 
-
                     </Canvas>
 
                     </Viewbox>
 
-
                 </Border>
 
-
-
-
-
             </Grid>
-
-
 
         </Border>
         <!-- ================================= -->
@@ -2448,19 +2145,11 @@
         <!-- 说明：只做视觉，不参与任何业务逻辑  -->
         <!-- ================================= -->
 
-
         <Canvas x:Name="DragOverlay"
 
                 Panel.ZIndex="200"
 
                 IsHitTestVisible="False"/>
-
-
-
-
-
-
-
 
         <!-- ================================= -->
         <!-- 设置面板：Dock 材质调节               -->
@@ -2468,7 +2157,6 @@
         <!-- 位置：Dock 正上方                     -->
         <!-- 打开：从底边弹出 + 淡入                -->
         <!-- ================================= -->
-
 
         <!-- 面板高度 176：竖排放得下三行控件        -->
         <!-- 壁纸取色 / 位置锁定 / 开机自启动        -->
@@ -2534,7 +2222,6 @@
                         </Setter.Value>
                     </Setter>
                 </Style>
-
 
                 <!-- 面板专用开关：半透明玻璃胶囊 ToggleSwitch -->
                 <!-- 用 CheckBox + 定制模板实现，不引入任何库 -->
@@ -2929,8 +2616,6 @@
             </Grid>
         </Border>
 
-
-
         <!-- ================================= -->
         <!-- 图标悬停名称气泡（自定义 ToolTip）    -->
         <!-- ================================= -->
@@ -3092,12 +2777,6 @@
 
         </Canvas>
 
-
-
     </Grid>
-
-
-
-
 
 </Window>

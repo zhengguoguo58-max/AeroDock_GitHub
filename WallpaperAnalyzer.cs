@@ -5,7 +5,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows;
 
-
 namespace GlassDock
 {
 
@@ -27,12 +26,10 @@ namespace GlassDock
 
         private const int SampleHeight = 100;
 
-
         // 兜底颜色：柔和的深色
 
         private static readonly System.Drawing.Color FallbackColor =
             System.Drawing.Color.FromArgb(30, 30, 30);
-
 
         // MainWindow 仍会调用这个方法，用屏幕明暗决定色调兑白比例
 
@@ -49,7 +46,6 @@ namespace GlassDock
                 {
                     return false;
                 }
-
 
                 using(thumbnail)
                 {
@@ -71,7 +67,6 @@ namespace GlassDock
             }
 
         }
-
 
         // 屏幕平均主色：
         // 成功 -> 截屏主色
@@ -95,13 +90,11 @@ namespace GlassDock
                         System.Drawing.Color main =
                             PickMainColor(thumbnail);
 
-
                         Debug.WriteLine(
                             "WallpaperAnalyzer: 屏幕取色成功 RGB("
                             + main.R + ","
                             + main.G + ","
                             + main.B + ")");
-
 
                         return System.Windows.Media.Color.FromRgb(
                             main.R,
@@ -122,10 +115,8 @@ namespace GlassDock
 
             }
 
-
             Debug.WriteLine(
                 "WallpaperAnalyzer: 使用兜底色 RGB(30,30,30)");
-
 
             return System.Windows.Media.Color.FromRgb(
                 30,
@@ -146,10 +137,8 @@ namespace GlassDock
 
             averageBrightness = 0;
 
-
             Rectangle bounds =
                 GetPrimaryScreenBounds();
-
 
             if(bounds.Width <= 0 ||
                bounds.Height <= 0)
@@ -157,33 +146,26 @@ namespace GlassDock
                 return false;
             }
 
-
             // 取 50% ~ 88% 的区域：
             // 是壁纸主体，同时避开最底部的 Dock / 任务栏
 
             int captureHeight =
                 (int)Math.Round(bounds.Height * 0.38);
 
-
             if(captureHeight < 2)
                 captureHeight = bounds.Height;
-
 
             int sourceTop =
                 bounds.Top +
                 (int)Math.Round(bounds.Height * 0.50);
 
-
             if(sourceTop + captureHeight > bounds.Bottom)
                 sourceTop = bounds.Bottom - captureHeight;
-
 
             if(sourceTop < bounds.Top)
                 sourceTop = bounds.Top;
 
-
             Bitmap? small = null;
-
 
             try
             {
@@ -211,13 +193,11 @@ namespace GlassDock
 
                     }
 
-
                     small =
                         new Bitmap(
                             SampleWidth,
                             SampleHeight,
                             PixelFormat.Format32bppArgb);
-
 
                     using(Graphics smallGraphics =
                         Graphics.FromImage(small))
@@ -228,7 +208,6 @@ namespace GlassDock
 
                         smallGraphics.PixelOffsetMode =
                             PixelOffsetMode.HighQuality;
-
 
                         smallGraphics.DrawImage(
                             full,
@@ -246,10 +225,8 @@ namespace GlassDock
 
                     }
 
-
                     averageBrightness =
                         CalculateAverageBrightness(small);
-
 
                     thumbnail = small;
 
@@ -269,7 +246,6 @@ namespace GlassDock
 
         }
 
-
         // 主屏物理像素区域（多显示器、非 (0,0) 原点也能取对位置）
 
         private static Rectangle GetPrimaryScreenBounds()
@@ -280,7 +256,6 @@ namespace GlassDock
 
                 System.Windows.Forms.Screen? screen =
                     System.Windows.Forms.Screen.PrimaryScreen;
-
 
                 if(screen != null &&
                    screen.Bounds.Width > 0 &&
@@ -295,7 +270,6 @@ namespace GlassDock
 
             }
 
-
             return new Rectangle(
                 0,
                 0,
@@ -308,7 +282,6 @@ namespace GlassDock
 
         }
 
-
         // 缩略图整体亮度（0 ~ 255）
 
         private static double CalculateAverageBrightness(
@@ -319,7 +292,6 @@ namespace GlassDock
 
             long count = 0;
 
-
             for(int y = 0; y < bitmap.Height; y++)
             {
 
@@ -329,12 +301,10 @@ namespace GlassDock
                     System.Drawing.Color c =
                         bitmap.GetPixel(x, y);
 
-
                     sum +=
                         c.R * 0.299 +
                         c.G * 0.587 +
                         c.B * 0.114;
-
 
                     count++;
 
@@ -342,13 +312,11 @@ namespace GlassDock
 
             }
 
-
             return count > 0
                 ? sum / count
                 : 0;
 
         }
-
 
         // 主色统计：分桶找出现最多的彩色，跳过极暗 / 极亮 / 近灰像素
 
@@ -357,7 +325,6 @@ namespace GlassDock
         {
 
             const int BucketCount = 64;
-
 
             int[] bucketCount =
                 new int[BucketCount];
@@ -371,7 +338,6 @@ namespace GlassDock
             long[] bucketB =
                 new long[BucketCount];
 
-
             long allR = 0;
 
             long allG = 0;
@@ -379,7 +345,6 @@ namespace GlassDock
             long allB = 0;
 
             long allCount = 0;
-
 
             for(int y = 0; y < bitmap.Height; y++)
             {
@@ -390,7 +355,6 @@ namespace GlassDock
                     System.Drawing.Color c =
                         bitmap.GetPixel(x, y);
 
-
                     allR += c.R;
 
                     allG += c.G;
@@ -399,18 +363,15 @@ namespace GlassDock
 
                     allCount++;
 
-
                     int luma =
                         (c.R * 299 +
                          c.G * 587 +
                          c.B * 114) / 1000;
 
-
                     // 任务栏 / 窗口 / 阴影：太暗、太亮都不要
 
                     if(luma < 18 || luma > 242)
                         continue;
-
 
                     int max =
                         Math.Max(c.R, Math.Max(c.G, c.B));
@@ -418,12 +379,10 @@ namespace GlassDock
                     int min =
                         Math.Min(c.R, Math.Min(c.G, c.B));
 
-
                     // 接近灰色：不是壁纸主色
 
                     if(max - min < 14)
                         continue;
-
 
                     // 每通道 2 bit，共 64 个颜色桶
 
@@ -431,7 +390,6 @@ namespace GlassDock
                         ((c.R >> 6) << 4) |
                         ((c.G >> 6) << 2) |
                         (c.B >> 6);
-
 
                     bucketCount[index]++;
 
@@ -445,11 +403,9 @@ namespace GlassDock
 
             }
 
-
             int bestIndex = -1;
 
             int bestCount = 0;
-
 
             for(int i = 0; i < BucketCount; i++)
             {
@@ -465,7 +421,6 @@ namespace GlassDock
 
             }
 
-
             // 有足够多的彩色像素：用出现最多的颜色桶
 
             if(bestIndex >= 0 &&
@@ -479,7 +434,6 @@ namespace GlassDock
 
             }
 
-
             // 壁纸本身偏灰：退回整张缩略图的平均值
 
             if(allCount > 0)
@@ -492,11 +446,9 @@ namespace GlassDock
 
             }
 
-
             return FallbackColor;
 
         }
-
 
     }
 

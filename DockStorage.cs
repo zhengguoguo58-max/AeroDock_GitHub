@@ -6,19 +6,16 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-
 namespace GlassDock
 {
 
     public static class DockStorage
     {
 
-
         // ==============================
         // 配置文件位置
         // %AppData%\GlassDock\dock.json
         // ==============================
-
 
         private static readonly string ConfigFolder =
             Path.Combine(
@@ -26,20 +23,14 @@ namespace GlassDock
                     Environment.SpecialFolder.ApplicationData),
                 "GlassDock");
 
-
-
         private static readonly string ConfigFile =
             Path.Combine(
                 ConfigFolder,
                 "dock.json");
 
-
-
-
         // ==============================
         // JSON序列化参数
         // ==============================
-
 
         private static readonly JsonSerializerOptions Options =
             new JsonSerializerOptions
@@ -50,18 +41,15 @@ namespace GlassDock
                 WriteIndented =
                     true,
 
-
                 // 保留中文，不转义成\uXXXX
 
                 Encoder =
                     JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
 
-
                 // 属性名使用camelCase
 
                 PropertyNamingPolicy =
                     JsonNamingPolicy.CamelCase,
-
 
                 // 枚举按字符串保存
 
@@ -72,21 +60,14 @@ namespace GlassDock
 
             };
 
-
-
-
         // UTF-8 不带BOM
 
         private static readonly UTF8Encoding Utf8NoBom =
             new UTF8Encoding(false);
 
-
-
-
         // ==============================
         // 保存配置
         // ==============================
-
 
         public static void Save()
         {
@@ -94,23 +75,16 @@ namespace GlassDock
             try
             {
 
-
                 DockConfig config =
                     new DockConfig();
 
-
-
                 config.Version = 1;
-
-
 
                 foreach(AppItem app in AppManager.Apps)
                 {
 
                     if(app == null)
                         continue;
-
-
 
                     config.Apps.Add(
                         new AppEntry
@@ -132,16 +106,10 @@ namespace GlassDock
 
                 }
 
-
-
-
                 string json =
                     JsonSerializer.Serialize(
                         config,
                         Options);
-
-
-
 
                 if(!Directory.Exists(ConfigFolder))
                 {
@@ -151,23 +119,16 @@ namespace GlassDock
 
                 }
 
-
-
-
                 // 先写临时文件，再整体替换
                 // 避免写入过程中断导致配置损坏
 
                 string temp =
                     ConfigFile + ".tmp";
 
-
-
                 File.WriteAllText(
                     temp,
                     json,
                     Utf8NoBom);
-
-
 
                 try
                 {
@@ -190,7 +151,6 @@ namespace GlassDock
 
                 }
 
-
             }
             catch(Exception ex)
             {
@@ -202,13 +162,11 @@ namespace GlassDock
 
             }
 
-
         }
 
         // ==============================
         // 读取配置并恢复Dock
         // ==============================
-
 
         public static void Load()
         {
@@ -216,39 +174,26 @@ namespace GlassDock
             try
             {
 
-
                 if(!File.Exists(ConfigFile))
                     return;
-
-
 
                 string json =
                     File.ReadAllText(ConfigFile);
 
-
-
                 if(string.IsNullOrWhiteSpace(json))
                     return;
-
-
 
                 DockConfig? config =
                     JsonSerializer.Deserialize<DockConfig>(
                         json,
                         Options);
 
-
-
                 if(config == null ||
                    config.Apps == null)
                     return;
 
-
-
                 bool iconRepaired =
                     false;
-
-
 
                 foreach(AppEntry entry in config.Apps)
                 {
@@ -256,22 +201,14 @@ namespace GlassDock
                     if(entry == null)
                         continue;
 
-
-
                     if(string.IsNullOrWhiteSpace(
                         entry.LaunchPath))
                         continue;
-
-
-
 
                     // 已经存在则跳过（按启动路径去重）
 
                     if(Contains(entry.LaunchPath))
                         continue;
-
-
-
 
                     AppItem app =
                         new AppItem(
@@ -287,17 +224,11 @@ namespace GlassDock
 
                             entry.Type);
 
-
-
                     string icon =
                         RepairIcon(entry);
 
-
-
                     app.IconPath =
                         icon;
-
-
 
                     if(!string.Equals(
                         icon,
@@ -310,15 +241,9 @@ namespace GlassDock
 
                     }
 
-
-
                     AppManager.Apps.Add(app);
 
-
                 }
-
-
-
 
                 // 有图标被修复过则回写一次
 
@@ -329,7 +254,6 @@ namespace GlassDock
 
                 }
 
-
             }
             catch(Exception ex)
             {
@@ -339,25 +263,17 @@ namespace GlassDock
                     +
                     ex.Message);
 
-
-
                 // 备份损坏文件，保证下次能正常启动
 
                 BackupBrokenFile();
 
-
             }
 
-
         }
-
-
-
 
         // ==============================
         // 判断启动路径是否已存在
         // ==============================
-
 
         private static bool Contains(
             string launchPath)
@@ -365,7 +281,6 @@ namespace GlassDock
 
             foreach(AppItem item in AppManager.Apps)
             {
-
 
                 if(string.Equals(
                     item.LaunchPath,
@@ -377,33 +292,23 @@ namespace GlassDock
 
                 }
 
-
             }
-
-
 
             return false;
 
-
         }
-
-
-
 
         // ==============================
         // 图标自愈
         // 文件在就用，不在就重新提取
         // ==============================
 
-
         private static string RepairIcon(
             AppEntry entry)
         {
 
-
             try
             {
-
 
                 // 缓存图标仍然有效且足够清晰
 
@@ -419,9 +324,6 @@ namespace GlassDock
 
                 }
 
-
-
-
                 // 图标丢失，按启动路径重新提取
 
                 if(!string.IsNullOrWhiteSpace(
@@ -432,8 +334,6 @@ namespace GlassDock
                         ShellHelper.ExtractIcon(
                             entry.LaunchPath);
 
-
-
                     if(!string.IsNullOrWhiteSpace(icon))
                     {
 
@@ -441,9 +341,7 @@ namespace GlassDock
 
                     }
 
-
                 }
-
 
             }
             catch(Exception ex)
@@ -456,21 +354,13 @@ namespace GlassDock
 
             }
 
-
-
-
             return entry.IconPath ?? "";
 
-
         }
-
-
-
 
         // ==============================
         // 备份损坏的配置文件
         // ==============================
-
 
         private static void BackupBrokenFile()
         {
@@ -478,16 +368,11 @@ namespace GlassDock
             try
             {
 
-
                 if(!File.Exists(ConfigFile))
                     return;
 
-
-
                 string backup =
                     ConfigFile + ".bad";
-
-
 
                 if(File.Exists(backup))
                 {
@@ -496,20 +381,15 @@ namespace GlassDock
 
                 }
 
-
-
                 File.Move(
                     ConfigFile,
                     backup);
-
 
             }
             catch
             {
 
-
             }
-
 
         }
 

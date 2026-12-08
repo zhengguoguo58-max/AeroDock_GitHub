@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -28,7 +28,6 @@ using System.Windows.Interop;
 
 using WinForms = System.Windows.Forms;
 
-
 // ==========================
 // GDI 图标（System.Drawing.Icon）
 // ==========================
@@ -40,17 +39,13 @@ using WinForms = System.Windows.Forms;
 
 using GdiIcon = System.Drawing.Icon;
 
-
 namespace GlassDock
 {
-
 
 public partial class MainWindow : Window
 {
 
-
     private DockWatcher watcher;
-
 
     // ==========================
     // 系统托盘图标
@@ -60,15 +55,12 @@ public partial class MainWindow : Window
 
     private WinForms.NotifyIcon? trayIcon = null;
 
-
     private WinForms.ContextMenuStrip? trayMenu = null;
-
 
     // System.Drawing.Icon(Stream) 需要流保持打开
     // 所以留个引用，退出时一起释放
 
     private Stream? trayIconStream = null;
-
 
     // 真正的退出标记
     // false：点关闭只是隐藏窗口
@@ -76,15 +68,9 @@ public partial class MainWindow : Window
 
     private bool isExiting = false;
 
-
-    private bool isHidden = false;
-
-
     private bool isPinned = true;
 
-
     private bool isDragging = false;
-
 
     // ==========================
     // Dock 位置锁定
@@ -95,30 +81,23 @@ public partial class MainWindow : Window
 
     private bool isLocked = false;
 
-
-
-
     // ==========================
     // 全局拖动状态
     // ==========================
-
 
     // Dock上已按下左键
     // 等待点击 / 拖动判定
 
     private bool dockDragArmed = false;
 
-
     // 本次手势已判定为拖动
 
     private bool dockDragStarted = false;
-
 
     // 刚发生过拖动
     // 抑制随之而来的图标点击
 
     private bool dockDragSuppressClick = false;
-
 
     // 全局异常处理器是否正在执行
     // 处理器里的弹窗会泵消息
@@ -128,118 +107,65 @@ public partial class MainWindow : Window
 
     private static bool handlingUnhandledException = false;
 
-
     // 按下时鼠标相对窗口的位置
 
     private Point dockDragStartPoint =
         new Point(0,0);
 
-
-
-
-
     // ==========================
     // Liquid Glass 参数
     // ==========================
 
-
     private Point glassTarget =
         new Point(0.5,0.5);
 
-
-
     private Point glassCurrent =
         new Point(0.5,0.5);
-
-
-
-
-
-
 
     // ==========================
     // 水凝胶物理系统
     // ==========================
 
-
     private double gelX = 0.5;
-
 
     private double gelY = 0.5;
 
-
-
-
-
     private double gelVelocityX = 0;
 
-
     private double gelVelocityY = 0;
-
-
-
-
 
     // 弹簧强度
 
     private double gelSpring = 0.045;
 
-
-
-
-
     // 阻尼系数
 
     private double gelDamping = 0.86;
 
-
-
-
-
-
-
-
     // 液态流动时间
-
 
     private double liquidTime = 0;
 
-
-
-
-
     // 呼吸时间
-
 
     private double breathTime = 0;
 
-
-
-
-
     // 高光移动时间
 
-
     private double sweepTime = 0;
-
-
-
 
     // ==========================
     // Dock 自适应宽度参数
     // ==========================
-
 
     // 单个图标占位宽度
     // 图标 62 + 左右 Margin 9
 
     private const double IconSlotWidth = 80;
 
-
     // Dock 左右内边距
 
     private const double DockPadding = 40;
-
 
     // 九点点阵按钮占位宽度
     // 按钮 62 + 左右各 9 的间距 = 正好一个图标位
@@ -248,32 +174,26 @@ public partial class MainWindow : Window
 
     private const double LaunchButtonSlot = 80;
 
-
     // 最小宽度
     // 保持原有视觉尺寸不变
 
     private const double MinDockWidth = 560;
 
-
     // 距屏幕边缘的安全余量
 
     private const double DockMaxMargin = 24;
-
 
     // 宽度动画时长(毫秒)
 
     private const double DockWidthDuration = 420;
 
-
     // 当前目标宽度
 
     private double dockWidthTarget = MinDockWidth;
 
-
     // ==========================
     // Dock 收起 / 展开参数
     // ==========================
-
 
     // 收起后的圆形直径
     // 每次收起都刷新成“展开状态下胶囊的真实高度”
@@ -283,12 +203,10 @@ public partial class MainWindow : Window
 
     private double CollapseSize = DockExpandedHeight;
 
-
     // 展开时 DockBody(胶囊)高度兜底值
     // 首次收起前会记录真实值
 
     private const double DockExpandedHeight = 100;
-
 
     // 展开状态的窗口高度与胶囊高度
     // 每次收起前记录，展开时按此还原
@@ -297,34 +215,27 @@ public partial class MainWindow : Window
 
     private double dockBodyHeight = 0;
 
-
     // 收起 / 展开动画时长(毫秒)
     // 只补间宽度，高度全程不动
     // 圆角固定为高度的一半，不参与动画
 
     private const double CollapseDuration = 380;
 
-
     // 收起时：图标 / 九点阵 / 箭头 淡出时长(毫秒)
     // 放在前段快速淡出，避免被收窄的胶囊挤变形
 
     private const double CollapseContentFade = 150;
-
 
     // 收起时：Logo 淡入时长(毫秒)
     // 从动画尾段开始，宽度刚好收成正圆时完全露出
 
     private const double CollapseLogoFade = 170;
 
-
-
-
     // 收起后圆形里的 Logo 边长
     // 与圆形直径的比例
     // 0.64 ≈ 直径的 64%，居中不顶边
 
     private const double CollapseLogoRatio = 0.64;
-
 
     // 收起圆里 Logo 的自转周期(毫秒)
     // 数值越大转得越慢，只影响观感，不影响任何尺寸逻辑
@@ -333,16 +244,13 @@ public partial class MainWindow : Window
 
     private const double LogoSpinDuration = 10000;
 
-
     // 是否处于收起状态
 
     private bool isCollapsed = false;
 
-
     // 收起 / 展开动画进行中
 
     private bool isCollapseAnimating = false;
-
 
     // 收放动画期间锁定的窗口基准
     // 动画开始时记下中心与底边
@@ -353,18 +261,15 @@ public partial class MainWindow : Window
 
     private double collapseAnchorBottom = double.NaN;
 
-
     // Logo 双击判定时间(毫秒)
     // 该窗口收不到系统双击消息
     // 因此这里自行判定
 
     private const double LogoDoubleClickMilliseconds = 420;
 
-
     // Logo 双击允许的位置偏差(像素)
 
     private const double LogoDoubleClickSlop = 14;
-
 
     // 上一次点击 Logo 的时间与位置
 
@@ -372,38 +277,31 @@ public partial class MainWindow : Window
 
     private Point lastLogoClickPoint = new Point(-9999, -9999);
 
-
     // ==========================
     // 启动板（九点点阵）
     // 灵动岛式展开：Storyboard 弹簧动画
     // ==========================
-
 
     // 展板目标尺寸
     // 屏幕放不下时按工作区比例缩小
 
     private const double LaunchBoardDesiredWidth = 900;
 
-
     private const double LaunchBoardDesiredHeight = 650;
-
 
     // 展板底边距窗口底部的距离
     // Dock 高 100 + 间隙 10
 
     private const double LaunchBoardBottomMargin = 110;
 
-
     // 展板上方预留的空白
 
     private const double LaunchBoardTopSpace = 30;
-
 
     // 回弹过冲需要的余量
     // 窗口比展板大这一圈，弹簧才不会被窗口边缘裁掉
 
     private const double LaunchBoardSpringRoom = 34;
-
 
     // 旧版“灵动岛”长条尺寸
     // 尺寸动画已停用（改成纯缩放挤压弹出）
@@ -411,31 +309,25 @@ public partial class MainWindow : Window
 
     private const double LaunchBoardPillWidth = 380;
 
-
     private const double LaunchBoardPillHeight = 88;
-
 
     // 打开（挤压弹出）总时长（毫秒）
     // 需求：0.4 秒左右，弹出后 Q 弹收敛
 
     private const double LaunchBoardOpenDuration = 400;
 
-
     // 收起（反向挤压收回）时长（毫秒）
 
     private const double LaunchBoardCloseDuration = 260;
-
 
     // 收起时透明度淡出时长（毫秒）
 
     private const double LaunchBoardFadeDuration = 240;
 
-
     // 旧版尺寸动画的弹簧力度（BackEase）
     // 尺寸动画已停用，常量保留备用
 
     private const double LaunchBoardSpringAmplitude = 0.35;
-
 
     // ==========================
     // 挤压弹出：渲染层 ScaleTransform
@@ -444,51 +336,41 @@ public partial class MainWindow : Window
     // 只动容器缩放，内部图标的大小与布局完全不动
     // ==========================
 
-
     // 第一阶段（起点 → 峰值）占总时长的比例
     // 剩下的时间是回落 + Q 弹抖动收敛
     // 总时长用 LaunchBoardOpenDuration（0.4 秒）
 
     private const double LaunchBoardPopRiseRatio = 0.55;
 
-
     // ScaleY：从 0（完全压扁成一条线）弹到 1.05，再回落到 1
 
     private const double LaunchBoardPopScaleYStart = 0;
 
-
     private const double LaunchBoardPopScaleYPeak = 1.05;
-
 
     // ScaleX：同步被横向挤扁，再略微撑开一下
     // 只改这两个数字就能调节“挤扁感”的强弱
 
     private const double LaunchBoardPopScaleXStart = 0.55;
 
-
     private const double LaunchBoardPopScaleXPeak = 1.04;
-
 
     // 第一阶段 BackEase 的过冲幅度
     // 保持小值，否则展板顶部会顶出窗口被裁掉
 
     private const double LaunchBoardPopBackAmplitude = 0.2;
 
-
     // 回落阶段的 ElasticEase：围绕 1 来回摆几下，幅度越来越小
     // Oscillations 是整数（摆动次数），Springiness 是弹性
 
     private const int LaunchBoardPopOscillations = 2;
 
-
     private const double LaunchBoardPopSpringiness = 5;
-
 
     // 弹出时透明度渐显时长（毫秒）
     // 需求：0 → 1 用 0.3 秒，比缩放（0.4 秒）先到位
 
     private const double LaunchBoardPopFadeDuration = 300;
-
 
     // ==========================
     // 【当前生效】WPF 原生关键帧：展板容器的 TransformGroup
@@ -502,7 +384,6 @@ public partial class MainWindow : Window
     // 只动最外层容器 + 内容层透明度，展板内部的图标控件一个都不缩放
     // ==========================
 
-
     // 【已停用·保留备用】旧版"挤压"动画的 ScaleY 两个端点
     // 0 = 被压成一条线（贴在九点阵那一点上），1 = 展板原始高度
     // 现在生效的起止值见 LaunchBoardExtrudeStartScaleX / Y（细线）与 1（完整面板）
@@ -510,7 +391,6 @@ public partial class MainWindow : Window
     private const double LaunchBoardSqueezeClosed = 0;
 
     private const double LaunchBoardSqueezeOpen = 1;
-
 
     // 【锚点】展板容器的 RenderTransformOrigin：缩放原点 = 九点阵那一列
     // 单位是"占展板自身尺寸的比例"（X 按宽度、Y 按高度）：
@@ -530,15 +410,12 @@ public partial class MainWindow : Window
 
     private const double LaunchBoardOriginFixedX = 0.21;
 
-
     private const double LaunchBoardOriginFixedY = 1;
-
 
     // 【已停用·保留备用】旧版挤压动画的回弹幅度
     // 现在生效的转场是 WPF 原生关键帧（见下面的 LaunchBoardExtrude* 常数）
 
     private const double LaunchBoardSqueezeBackAmplitude = 1.2;
-
 
     // ==========================
     // 【当前生效】WPF 原生关键帧：展板从九点阵那一点"原地挤出"
@@ -567,24 +444,20 @@ public partial class MainWindow : Window
     // 只动最外层容器 + 内容层透明度，展板内部的图标控件一个都不缩放
     // ==========================
 
-
     // 转场总时长（毫秒）：450~550ms 之间手感最好，取 500
 
     private const double LaunchBoardTransitionDuration = 500;
-
 
     // 起点那颗液态玻璃液滴的尺寸（px）：10 x 10
     // 圆心正好压在九点阵中心上（缩放比例 = 液滴尺寸 / 展板尺寸，每次打开现场算）
 
     private const double LaunchBoardDropletSize = 10;
 
-
     // 算不出展板尺寸时的兜底缩放比例（对应 800 x 600 的展板）
 
     private const double LaunchBoardDropletScaleFallbackX = 0.0125;
 
     private const double LaunchBoardDropletScaleFallbackY = 0.0167;
-
 
     // 竖向"拉长"阶段结束的时刻占整段时长的比例
     // 0.5 × 500ms = 0.25s（需求：拉长阶段在第 0.25 秒结束）：
@@ -593,7 +466,6 @@ public partial class MainWindow : Window
     //   收起：完全反向，0 → 0.25s 横向收窄、0.25s → 0.5s 竖向缩回
 
     private const double LaunchBoardColumnRatio = 0.5;
-
 
     // ==========================
     // 鼓开阶段（0.25s → 0.5s）的弹簧回弹幅度
@@ -606,7 +478,6 @@ public partial class MainWindow : Window
 
     private const double LaunchBoardExtrudeSpringAmplitude = 0.2;
 
-
     // 【写死的起点】九点阵上那个小点
     // 直接改这两个数字就能微调"从多大的点开始长"：
     //   ScaleX 0.1 / ScaleY 0.01 → 展板 800 x 600 时约 80 x 6 的小点
@@ -614,35 +485,28 @@ public partial class MainWindow : Window
 
     private const double LaunchBoardExtrudeStartScaleX = 0.1;
 
-
     private const double LaunchBoardExtrudeStartScaleY = 0.01;
-
 
     // 【已停用·保留备用】旧版起点的两个平移量
     // 平移已经彻底删除（容器位置必须永远居中不动），这两个常数不再被任何代码使用
 
     private const double LaunchBoardExtrudeStartTranslateX = -200;
 
-
     private const double LaunchBoardExtrudeStartTranslateY = 50;
-
 
     // 内容层（图标 / 文字）淡入的时刻比例
     // 面板鼓开到六成（0.3s）之后才开始显示图标，避免内容被挤扁
 
     private const double LaunchBoardContentFadeInRatio = 0.6;
 
-
     // 内容层淡出：收起一开始的 20%（0.1s）就把内容清掉
     // 内容被挤扁的那一瞬间它是看不见的
 
     private const double LaunchBoardContentFadeOutRatio = 0.2;
 
-
     // 【已停用·保留备用】终点平移：0 = 展板原本的位置（平移动画已删除，这个常数不再被使用）
 
     private const double LaunchBoardTransitionTranslateEnd = 0;
-
 
     // 【保命兜底】现场测量失败时写死的偏移（只改这两个数字就能手调）
     // 九点阵（LaunchButton）在屏幕上的大致位置（Dock 宽 560、高 100）：
@@ -655,7 +519,6 @@ public partial class MainWindow : Window
 
     private const double LaunchBoardTranslateFallbackY = 360;
 
-
     // 九点阵中心与展板中心之间的偏差
     // 只用来算锚点 X（= 0.5 + 偏移X / 展板宽度），不再当平移动画的起 / 终点
     // 打开前现场测一次存这里；测不到就保持上一次的好值 / 兜底常量
@@ -665,7 +528,6 @@ public partial class MainWindow : Window
             LaunchBoardTranslateFallbackX,
             LaunchBoardTranslateFallbackY);
 
-
     // 起点液滴的缩放比例（= 10px / 展板尺寸）
     // 每次打开现场算，展板尺寸变了也跟着变
 
@@ -674,7 +536,6 @@ public partial class MainWindow : Window
 
     private double launchBoardDropletScaleY =
         LaunchBoardDropletScaleFallbackY;
-
 
     // 本次转场的起点，也就是每条动画的 From
     // 中途反向（动画没跑完又点了一次）时，这组值 = 当前正在显示的实时值
@@ -689,12 +550,10 @@ public partial class MainWindow : Window
 
     private double launchBoardFromContentOpacity = 1;
 
-
     // 转场是否正在跑
     // 用来判断这次是"全新打开"还是"中途反向"，决定要不要从当前实时值接着走
 
     private bool isLaunchBoardTransitionRunning;
-
 
     // Storyboard 的间接属性路径
     // 官方规则：动画目标必须是 FrameworkElement，
@@ -704,10 +563,8 @@ public partial class MainWindow : Window
     private const string LaunchBoardScalePathX =
         "(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)";
 
-
     private const string LaunchBoardScalePathY =
         "(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)";
-
 
     // 直接属性的路径（容器 / 内容层的 Opacity）
     // 目标就是控件本身，所以路径只有一个属性名
@@ -715,26 +572,21 @@ public partial class MainWindow : Window
     private const string LaunchBoardOpacityPath =
         "Opacity";
 
-
     // 打开前的窗口高度
     // 关闭展板时按此还原
 
     private double launchBoardBaseHeight = 0;
-
 
     // 本次打开时的展板尺寸
     // 每次打开按当前屏幕重新算
 
     private double launchBoardWidth = LaunchBoardDesiredWidth;
 
-
     private double launchBoardHeight = LaunchBoardDesiredHeight;
-
 
     // 展板是否处于打开状态
 
     private bool isLaunchBoardOpen = false;
-
 
     // ==========================
     // 右键菜单 / "移除"确认框是否正在弹（本次修复新增）
@@ -748,18 +600,15 @@ public partial class MainWindow : Window
 
     private bool isRightClickMenuOpen = false;
 
-
     // 正在跑的展板动画
     // 开新动画前必须先停掉它
     // 否则两条动画会抢同一个属性
 
     private Storyboard launchBoardStoryboard = null;
 
-
     // ==========================
     // 展板槽位参数（iOS 灵动风格）
     // ==========================
-
 
     // 单个应用槽位：80 x 80
     // 四周 Margin 20 → 一位实际占 120 x 120
@@ -767,14 +616,11 @@ public partial class MainWindow : Window
 
     private const double BoardSlotSize = 80;
 
-
     private const double BoardSlotMargin = 20;
-
 
     // 暂时只做前两页
 
     private const int BoardPageCount = 2;
-
 
     // 展板 800 x 600 时内容区的真实大小
     // 扣掉 XAML 里 BoardContentLayer 的 Margin(56,50,56,58)
@@ -782,24 +628,15 @@ public partial class MainWindow : Window
 
     private const double BoardFallbackPageWidth = 688;
 
-
     private const double BoardFallbackPageHeight = 492;
-
-
-
 
     // 悬停放大：1.0 → 1.1
 
     private const double BoardHoverScale = 1.1;
 
-
     private const double BoardHoverInDuration = 180;
 
-
     private const double BoardHoverOutDuration = 240;
-
-
-
 
     // ==========================
     // Dock 容量：最多同时显示 12 个
@@ -809,13 +646,11 @@ public partial class MainWindow : Window
 
     private const int DockCapacity = 12;
 
-
     // 展板里放的应用
     // 独立于 Dock 的一份列表，不参与 Dock 宽度计算
 
     private readonly ObservableCollection<AppItem> boardApps =
         new ObservableCollection<AppItem>();
-
 
     // 与 boardApps 一一对应的原始文件路径
     // 只用于存配置与显示名字，不碰 AppItem 内部结构
@@ -823,18 +658,7 @@ public partial class MainWindow : Window
     private readonly List<string> boardSourcePaths =
         new List<string>();
 
-
-
-
-    // 展板自己的轻量配置：一行一个路径
-
-    private static readonly string BoardStorePath =
-        Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.ApplicationData),
-            "GlassDock",
-            "LaunchBoard.txt");
-
+    // 展板本地配置与快捷方式缓存已拆分至 MainWindow.BoardPersistence.cs
 
     // ==========================
     // 桌面图标处理模式（设置面板最下面那一行）
@@ -858,25 +682,21 @@ public partial class MainWindow : Window
 
         KeepOnDesktop = 0,
 
-
         // 收纳至 Dock
 
         MoveToStore = 1
 
     }
 
-
     // 当前生效的模式（默认模式A）
 
     private DockIconMode dockIconMode =
         DockIconMode.KeepOnDesktop;
 
-
     // 模式药丸是否正在被代码回写
     // 防止 Checked 事件再绕一圈回来
 
     private bool isSyncingIconMode = false;
-
 
     // 收纳目录：桌面快捷方式搬进来的专属文件夹
     // %AppData%\GlassDock\Shortcuts
@@ -889,7 +709,6 @@ public partial class MainWindow : Window
             "GlassDock",
             "Shortcuts");
 
-
     // 模式配置：一个小文本文件，一行 KeepOnDesktop / MoveToStore
 
     private static readonly string IconModeStorePath =
@@ -899,19 +718,15 @@ public partial class MainWindow : Window
             "GlassDock",
             "IconMode.txt");
 
-
     // 每页能放几个槽位（按真实视口算，布局前是兜底值）
 
     private int boardItemsPerPage = 20;
-
 
     // 指示点状态缓存：值没变就不重复起动画
 
     private int boardLastPages = -1;
 
-
     private int boardLastActivePage = -1;
-
 
     // ==========================
     // Dock ↔ 展板 互换
@@ -922,29 +737,24 @@ public partial class MainWindow : Window
     private const string AppDragFormat =
         "GlassDock.AppItem";
 
-
     // 来源标记
 
     private const string AppDragFromDock =
         "dock";
 
-
     private const string AppDragFromBoard =
         "board";
-
 
     // 按下时是不是按在 Dock 图标上
     // 决定这次手势是"移动窗口"还是"拖应用"
 
     private AppItem? dockDragIconSource = null;
 
-
     // 方向还没定型时的等待范围（像素）
     // 在图标上按住后位移没出这个范围，就先别动窗口
     // 等方向清楚了再决定：拖应用还是移动窗口
 
     private const double DockAppDragUpDistance = 10;
-
 
     // 图标上按住后，是不是必须往上拖才算拖应用
     // 想"按住图标往任意方向拖都是拖应用"就改成 false
@@ -953,27 +763,21 @@ public partial class MainWindow : Window
 
     private static readonly bool RequireUpwardDragForApp = true;
 
-
     // 展板图标的拖动状态
 
     private AppItem? boardDragSource = null;
 
-
     private bool boardDragArmed = false;
-
 
     private bool boardDragStarted = false;
 
-
     private Point boardDragStartPoint =
         new Point(0,0);
-
 
     // 刚拖完一次展板图标
     // 松手时不再启动应用
 
     private bool boardIconDragSuppressClick = false;
-
 
     // ==========================
     // 展板：选择性批量删除
@@ -984,12 +788,10 @@ public partial class MainWindow : Window
 
     private bool isBoardBatchMode = false;
 
-
     // 当前选中的展板图标
 
     private readonly HashSet<AppItem> boardSelectedApps =
         new HashSet<AppItem>();
-
 
     // 绑定给展板图标模板：批量模式的开关
     // 模板里的选择标记用它控制显示 / 隐藏
@@ -1000,7 +802,6 @@ public partial class MainWindow : Window
             typeof(bool),
             typeof(MainWindow),
             new PropertyMetadata(false));
-
 
     public bool BoardBatchMode
     {
@@ -1015,7 +816,6 @@ public partial class MainWindow : Window
         }
     }
 
-
     // 绑定给每一个展板图标：这个图标是否被选中
     // 用附加属性，AppItem.cs 不需要改
 
@@ -1026,13 +826,11 @@ public partial class MainWindow : Window
             typeof(MainWindow),
             new FrameworkPropertyMetadata(false));
 
-
     public static bool GetIsSelected(
         DependencyObject element)
     {
         return (bool)element.GetValue(IsSelectedProperty);
     }
-
 
     public static void SetIsSelected(
         DependencyObject element,
@@ -1040,8 +838,6 @@ public partial class MainWindow : Window
     {
         element.SetValue(IsSelectedProperty, value);
     }
-
-
 
     // ==========================
     // 拖拽视觉：幽灵图标 + Dock 动态让位
@@ -1051,93 +847,75 @@ public partial class MainWindow : Window
     // 外部的文件拖入（资源管理器 → Dock/展板）仍然走原来的 DoDragDrop
     // ==========================
 
-
     // 自定义拖拽进行中
 
     private bool appDragActive = false;
-
 
     // 鼠标捕获是否成功
 
     private bool appDragCaptured = false;
 
-
     // 本次拖拽的来源：AppDragFromDock / AppDragFromBoard
 
     private string appDragFrom = "";
-
 
     // 被拖的应用与它的原始文件路径
 
     private AppItem? appDragItem = null;
 
-
     private string appDragSourcePath = "";
-
 
     // 跟手的幽灵图标
 
     private FrameworkElement? appDragGhost = null;
-
 
     // 拖拽起点所在的槽位
     // 拖动期间半透明，表示"这个位置已经腾出来了"
 
     private FrameworkElement? appDragSourceContainer = null;
 
-
     private double appDragSourceContainerOpacity = 1;
-
 
     // 当前鼠标是否压在 Dock 上
 
     private bool appDragOverDock = false;
 
-
     // 本次落点对应的插入槽位（-1 = 还没算）
 
     private int appDragInsertIndex = -1;
-
 
     // 已经画到界面上的让位槽位
     // 值没变就不重复起动画，避免每帧重排
 
     private int dockMakeWayIndex = -1;
 
-
     // 刚落进 Dock 的槽位（-1 = 没有）
     // 用它给新图标补一个入位动画
 
     private int dockArrivalIndex = -1;
 
-
     // 展板内部换位：拖动源在展板列表里的槽位（-1 = 拖动源不在展板里）
 
     private int appDragBoardSourceIndex = -1;
 
-
     // 本次落点对应的展板槽位（-1 = 还没算）
 
     private int boardDragInsertIndex = -1;
-
 
     // 已经画到界面上的展板让位槽位
     // 和 dockMakeWayIndex 一个套路：值没变就不重复起动画
 
     private int boardMakeWayIndex = -1;
 
-
     // 这次展板让位是从哪个槽位开始的
     // -1 = 新图标插入（Dock → 展板），不是换位
 
     private int boardMakeWaySourceIndex = -1;
 
-
     // 刚落进展板的新槽位（-1 = 没有）
     // 用它给那一格补一个入位动画
 
     private int boardArrivalIndex = -1;
-
 
     // 幽灵图标尺寸 / 图标绘制尺寸
 
@@ -1145,13 +923,11 @@ public partial class MainWindow : Window
 
     private const double DragGhostIconSize = 58;
 
-
     // 拖起 / 松手的动画时长(毫秒)
 
     private const double DragGhostRiseDuration = 190;
 
     private const double DragGhostDropDuration = 170;
-
 
     // Dock 图标让位 / 归位 / 被挤出 的动画时长(毫秒)
 
@@ -1161,12 +937,10 @@ public partial class MainWindow : Window
 
     private const double DockEjectDuration = 430;
 
-
     // 展板槽位间距：图标 80 + 左右各 20 的外边距 = 120
     // Dock 是单行均匀槽位(IconSlotWidth)，展板是网格槽位
 
     private const double BoardSlotPitch = BoardSlotSize + BoardSlotMargin * 2;
-
 
     // 展板让位 / 归位 / 入位 的动画时长(毫秒)
     // 和 Dock 共用同一组时长，两块区域的手感完全一致
@@ -1174,7 +948,6 @@ public partial class MainWindow : Window
     private const double BoardMakeWayDuration = DockMakeWayDuration;
 
     private const double BoardSettleDuration = DockSettleDuration;
-
 
     // 被挤出的图标飞走时的尺寸
     // 跟 Dock 里那个图标一样大(62 / 46)
@@ -1184,13 +957,10 @@ public partial class MainWindow : Window
 
     private const double DockIconVisualIconSize = 46;
 
-
     // Dock 落点判定容差(像素)
     // Dock 与展板之间正好留了 10px 缝，这点容差把缝补上
 
     private const double DockDropTolerance = 8;
-
-
 
     // 拖拽载荷
 
@@ -1201,11 +971,9 @@ public partial class MainWindow : Window
 
         public string From = "";
 
-
         // 被拖的那个应用
 
         public AppItem? App = null;
-
 
         // 放回 Dock / 收进展板时要用的文件路径
 
@@ -1213,22 +981,15 @@ public partial class MainWindow : Window
 
     }
 
-
         public MainWindow()
     {
 
-
         InitializeComponent();
-
-
-
-
 
         // 任务栏不再出现图标
         // 窗口改由系统托盘接管
 
         ShowInTaskbar = false;
-
 
         // 创建系统托盘图标
         // 图标：Assets\app.ico
@@ -1236,11 +997,7 @@ public partial class MainWindow : Window
 
         InitializeTrayIcon();
 
-
         Topmost = false;
-
-
-
 
         // ==========================
         // 全局拖动
@@ -1248,18 +1005,14 @@ public partial class MainWindow : Window
         // 按住不动仍然是点击图标
         // ==========================
 
-
         DockBody.PreviewMouseLeftButtonDown +=
             DockDrag_Down;
-
 
         PreviewMouseMove +=
             DockDrag_Move;
 
-
         PreviewMouseLeftButtonUp +=
             DockDrag_Up;
-
 
         // 任意一次左键按下
         // 先把展板图标的拖动状态清干净
@@ -1268,51 +1021,27 @@ public partial class MainWindow : Window
         PreviewMouseLeftButtonDown +=
             BoardDrag_Press;
 
-
-
-
-
-
-
-
         // 图标数量变化时自适应Dock宽度
 
         AppManager.Apps.CollectionChanged +=
             Apps_CollectionChanged;
 
-
         // 从本地配置恢复 Dock 图标
 
         AppManager.Initialize();
-
-
-
 
         // 展板初始化
         // 自己的列表 + 拖放 + 从本地配置恢复
 
         InitializeBoard();
 
-
-
-
         // 旧配置兜底：Dock 里如果存了超过 12 个
         // 多出来的全部挪进展板，Dock 只留前 12 个
 
         MigrateDockOverflowToBoard();
 
-
-
-
-
         IconPanel.ItemsSource =
             AppManager.Apps;
-
-
-
-
-
-
 
         // ==========================
         // Dock 圆角裁剪
@@ -1324,65 +1053,28 @@ public partial class MainWindow : Window
         DockBody.SizeChanged +=
             DockBody_SizeChanged;
 
-
         UpdateDockClip(
             new Size(
                 DockBody.Width,
                 DockBody.Height));
 
-
         Loaded += MainWindow_Loaded;
-
-
-
-
-
-
-
 
         CompositionTarget.Rendering +=
             DockRendering;
 
-
-
-
-
-
-
-
         watcher =
             new DockWatcher(this);
-
-
-
-
-
-
 
         watcher.DockHover +=
             Watcher_DockHover;
 
-
-
-
-
-
-
         watcher.Start();
-
-
-
-
-
-
-
 
         Application.Current
         .DispatcherUnhandledException +=
         (s,e)=>
         {
-
-
 
             if(handlingUnhandledException)
             {
@@ -1406,25 +1098,11 @@ public partial class MainWindow : Window
 
             handlingUnhandledException = false;
 
-
-
             e.Handled = true;
-
-
 
         };
 
-
-
     }
-
-
-
-
-
-
-
-
 
     // ==========================
     // Dock 圆角裁剪
@@ -1446,7 +1124,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void UpdateDockClip(
         Size size)
     {
@@ -1454,21 +1131,17 @@ public partial class MainWindow : Window
         if(DockClip == null)
             return;
 
-
         double width =
             size.Width;
 
-
         double height =
             size.Height;
-
 
         if(double.IsNaN(width) ||
            double.IsNaN(height) ||
            width <= 0 ||
            height <= 0)
             return;
-
 
         // 半径取高度的一半
         // 宽度比高度还小时再兜一次底
@@ -1478,7 +1151,6 @@ public partial class MainWindow : Window
             Math.Min(
                 height / 2,
                 width / 2);
-
 
         // 极少数情况下 XAML 里的几何会被冻结
         // 冻结了就换一个新的，逻辑完全一样
@@ -1500,7 +1172,6 @@ public partial class MainWindow : Window
 
         }
 
-
         DockClip.Rect =
             new Rect(
                 0,
@@ -1508,68 +1179,37 @@ public partial class MainWindow : Window
                 width,
                 height);
 
-
         DockClip.RadiusX =
             radius;
-
 
         DockClip.RadiusY =
             radius;
 
     }
 
-
     private void MainWindow_Loaded(
         object sender,
         RoutedEventArgs e)
     {
 
-
         // 按当前图标数量确定Dock宽度
 
         ApplyDockWidthImmediately();
 
+        // 读取并应用用户自定义的启动位置（默认贴底居中，支持开机自启后保持设定位置）
 
-        Left =
-        (
-            SystemParameters.WorkArea.Width
-            -
-            Width
-        )
-        /
-        2;
+        LoadStartupPositionFromStore();
 
-
-
-
-
-
-        Top =
-        SystemParameters.WorkArea.Height
-        -
-        Height;
-
-
-
-
-
-
+        ApplyStartupDockPosition();
 
         DesktopLayerManager.Refresh(
             this);
-
-
-
-
-
-
 
         // 开机自启动开关：按注册表里的真实状态回写
         // 注册表里存在 AeroDock 这个键 → 开关自动勾选
         // 只读注册表，不改任何 Dock 布局与动画
 
         UpdateStartupToggleState();
-
 
         // 桌面图标处理模式：读本地配置回写面板上的药丸
         // 只读一个小文本文件，不改 Dock 布局与动画
@@ -1578,20 +1218,17 @@ public partial class MainWindow : Window
 
         UpdateIconModeUi();
 
-
         // 两个材质滑块（背景透明度 / 背景模糊度）：读上次存的值并应用
         // 文件缺失 / 损坏 / 没权限都只是回默认值
         // LoadDockSettings 内部全程 try-catch，绝不挡启动
 
         LoadDockSettings();
 
-
         // 展板自定义壁纸：读独立的 LaunchBoardWallpaper.json
         // 只有配置里有路径、且文件真实存在时才铺上去
         // 完全不碰上面两个材质值；清除后原有玻璃 / 模糊效果原样回来
 
         LoadLaunchBoardWallpaperFromStore();
-
 
         // 【本次新增】另外两个开关也一起恢复（重启不丢）
         // 「锁定位置」「壁纸取色」存在同一份 Settings.json 里
@@ -1600,22 +1237,15 @@ public partial class MainWindow : Window
 
         LoadExtraDockSettingsFromStore();
 
-
         // 常驻模式
 
         ShowDock();
 
+        // 初始化 GPU 液态玻璃实时背景折射
 
+        InitializeLiquidGlass();
 
     }
-
-
-
-
-
-
-
-
 
     // ==========================
     // 图标数量变化
@@ -1631,13 +1261,9 @@ public partial class MainWindow : Window
         if(!IsLoaded)
             return;
 
-
         AnimateDockWidth();
 
     }
-
-
-
 
     // ==========================
     // 计算Dock目标宽度
@@ -1660,33 +1286,25 @@ public partial class MainWindow : Window
             dockCount *
             IconSlotWidth;
 
-
         double target =
             content +
             DockPadding * 2 +
             LaunchButtonSlot;
 
-
         if(target < MinDockWidth)
             target = MinDockWidth;
-
 
         double max =
             SystemParameters.WorkArea.Width -
             DockMaxMargin;
 
-
         if(max >= MinDockWidth &&
            target > max)
             target = max;
 
-
         return target;
 
     }
-
-
-
 
     // ==========================
     // 窗口几何
@@ -1697,11 +1315,9 @@ public partial class MainWindow : Window
 
     private IntPtr windowHandle = IntPtr.Zero;
 
-
     private const uint SWP_NOZORDER = 0x0004;
 
     private const uint SWP_NOACTIVATE = 0x0010;
-
 
     [DllImport(
         "user32.dll")]
@@ -1714,13 +1330,11 @@ public partial class MainWindow : Window
         int height,
         uint flags);
 
-
     [DllImport(
         "user32.dll")]
     private static extern bool GetWindowRect(
         IntPtr hWnd,
         out NativeRect rect);
-
 
     [StructLayout(
         LayoutKind.Sequential)]
@@ -1737,7 +1351,6 @@ public partial class MainWindow : Window
 
     }
 
-
     [StructLayout(
         LayoutKind.Sequential)]
     private struct NativePoint
@@ -1749,19 +1362,16 @@ public partial class MainWindow : Window
 
     }
 
-
     [DllImport(
         "user32.dll")]
     private static extern IntPtr GetParent(
         IntPtr hWnd);
-
 
     [DllImport(
         "user32.dll")]
     private static extern bool ClientToScreen(
         IntPtr hWnd,
         ref NativePoint point);
-
 
     // Dock 挂到桌面层(WorkerW)之后就是子窗口
     // SetWindowPos 用的是父窗口客户区坐标
@@ -1775,33 +1385,27 @@ public partial class MainWindow : Window
         IntPtr handle =
             GetWindowHandle();
 
-
         IntPtr parent =
             handle == IntPtr.Zero
             ? IntPtr.Zero
             : GetParent(handle);
 
-
         if(parent == IntPtr.Zero)
             return new Point(0, 0);
 
-
         NativePoint origin =
             new NativePoint();
-
 
         if(!ClientToScreen(
             parent,
             ref origin))
             return new Point(0, 0);
 
-
         return new Point(
             origin.X,
             origin.Y);
 
     }
-
 
     // 取窗口句柄(缓存)
 
@@ -1814,11 +1418,9 @@ public partial class MainWindow : Window
                     this)
                 .Handle;
 
-
         return windowHandle;
 
     }
-
 
     // 逻辑单位 -> 物理像素
 
@@ -1828,26 +1430,21 @@ public partial class MainWindow : Window
         IntPtr handle =
             GetWindowHandle();
 
-
         if(handle == IntPtr.Zero)
             return Matrix.Identity;
-
 
         HwndSource source =
             HwndSource.FromHwnd(
                 handle);
 
-
         if(source == null ||
            source.CompositionTarget == null)
             return Matrix.Identity;
-
 
         return source.CompositionTarget
             .TransformToDevice;
 
     }
-
 
     // 读取窗口真实位置与大小
     // 窗口被原子改过之后
@@ -1868,21 +1465,17 @@ public partial class MainWindow : Window
 
         height = Height;
 
-
         IntPtr handle =
             GetWindowHandle();
 
-
         NativeRect rect =
             default;
-
 
         bool fromNative =
             handle != IntPtr.Zero &&
             GetWindowRect(
                 handle,
                 out rect);
-
 
         if(fromNative)
         {
@@ -1892,14 +1485,11 @@ public partial class MainWindow : Window
             Point parentOrigin =
                 GetParentClientOrigin();
 
-
             Matrix toLogical =
                 GetDeviceTransform();
 
-
             if(toLogical.HasInverse)
                 toLogical.Invert();
-
 
             Point corner =
                 toLogical.Transform(
@@ -1907,13 +1497,11 @@ public partial class MainWindow : Window
                         rect.Left - parentOrigin.X,
                         rect.Top - parentOrigin.Y));
 
-
             Point size =
                 toLogical.Transform(
                     new Point(
                         rect.Right - rect.Left,
                         rect.Bottom - rect.Top));
-
 
             left = corner.X;
 
@@ -1925,29 +1513,23 @@ public partial class MainWindow : Window
 
         }
 
-
         if(double.IsNaN(left))
             left = 0;
 
-
         if(double.IsNaN(top))
             top = 0;
-
 
         if(double.IsNaN(width) ||
            width <= 0)
             return false;
 
-
         if(double.IsNaN(height) ||
            height <= 0)
             return false;
 
-
         return true;
 
     }
-
 
     // 一次性设置窗口位置与大小
     // 只有一次窗口矩形变化
@@ -1965,23 +1547,18 @@ public partial class MainWindow : Window
            double.IsNaN(height))
             return false;
 
-
         if(width <= 0 ||
            height <= 0)
             return false;
 
-
         IntPtr handle =
             GetWindowHandle();
-
 
         if(handle == IntPtr.Zero)
             return false;
 
-
         Matrix toDevice =
             GetDeviceTransform();
-
 
         Point position =
             toDevice.Transform(
@@ -1989,19 +1566,16 @@ public partial class MainWindow : Window
                     left,
                     top));
 
-
         Point size =
             toDevice.Transform(
                 new Point(
                     width,
                     height));
 
-
         // 逻辑坐标 → 物理坐标 → 子窗口坐标
 
         Point parentOrigin =
             GetParentClientOrigin();
-
 
         bool moved =
             SetWindowPos(
@@ -2020,7 +1594,6 @@ public partial class MainWindow : Window
                 SWP_NOZORDER |
                 SWP_NOACTIVATE);
 
-
         // 物理矩形写完之后
         // 把真实几何值同步回 WPF 自己的属性
         // 否则之后任何一次布局 / 拖动
@@ -2033,11 +1606,9 @@ public partial class MainWindow : Window
                 width,
                 height);
 
-
         return moved;
 
     }
-
 
     // 把窗口矩形吸附到物理像素网格
     // 宽高取偶数、中心取整
@@ -2062,22 +1633,18 @@ public partial class MainWindow : Window
            height <= 0)
             return;
 
-
         Matrix toDevice =
             GetDeviceTransform();
-
 
         double scaleX =
             toDevice.M11 > 0
             ? toDevice.M11
             : 1;
 
-
         double scaleY =
             toDevice.M22 > 0
             ? toDevice.M22
             : 1;
-
 
         // 中心与底边吸附到整物理像素
         // 动画期间这两个值本来就不动
@@ -2087,12 +1654,10 @@ public partial class MainWindow : Window
                 (left + width / 2) *
                 scaleX);
 
-
         double bottom =
             Math.Round(
                 (top + height) *
                 scaleY);
-
 
         // 宽高取偶数
         // 中心在整像素上时两边才对称
@@ -2103,36 +1668,29 @@ public partial class MainWindow : Window
                 width *
                 scaleX / 2) * 2;
 
-
         double snappedHeight =
             Math.Round(
                 height *
                 scaleY / 2) * 2;
 
-
         if(snappedWidth < 2)
             snappedWidth = 2;
 
-
         if(snappedHeight < 2)
             snappedHeight = 2;
-
 
         width =
             snappedWidth /
             scaleX;
 
-
         height =
             snappedHeight /
             scaleY;
-
 
         left =
             (center -
              snappedWidth / 2) /
             scaleX;
-
 
         top =
             (bottom -
@@ -2140,7 +1698,6 @@ public partial class MainWindow : Window
             scaleY;
 
     }
-
 
     // 把真实几何值写回 WPF 自己的窗口属性
     // 值先和真实窗口对齐，之后系统再按属性改一次
@@ -2163,16 +1720,13 @@ public partial class MainWindow : Window
                 LeftProperty,
                 left);
 
-
             SetCurrentValue(
                 TopProperty,
                 top);
 
-
             SetCurrentValue(
                 WidthProperty,
                 width);
-
 
             SetCurrentValue(
                 HeightProperty,
@@ -2185,7 +1739,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // ==========================
     // 窗口宽度同步
@@ -2200,7 +1753,6 @@ public partial class MainWindow : Window
            windowWidth <= 0)
             return;
 
-
         // 展板打开期间窗口不能再变窄
         // 否则展板会被窗口裁掉
 
@@ -2212,7 +1764,6 @@ public partial class MainWindow : Window
                 launchBoardWidth +
                 LaunchBoardSpringRoom * 2;
 
-
         double left;
 
         double top;
@@ -2220,7 +1771,6 @@ public partial class MainWindow : Window
         double width;
 
         double height;
-
 
         // 用真实几何值判断
         // 窗口可能被原子改过
@@ -2232,24 +1782,19 @@ public partial class MainWindow : Window
             out height))
             return;
 
-
         double center =
             left +
             width / 2;
-
 
         double newLeft =
             center -
             windowWidth / 2;
 
-
         double newWidth =
             windowWidth;
 
-
         double newHeight =
             height;
-
 
         // 吸附到像素网格
         // 宽高取偶数、中心取整
@@ -2263,7 +1808,6 @@ public partial class MainWindow : Window
             ref newWidth,
             ref newHeight);
 
-
         // 不越出工作区
         // 工作区是屏幕逻辑坐标
         // 这里要换算成子窗口坐标
@@ -2271,42 +1815,33 @@ public partial class MainWindow : Window
         Point parentOrigin =
             GetParentClientOrigin();
 
-
         Matrix toLogical =
             GetDeviceTransform();
 
-
         if(toLogical.HasInverse)
             toLogical.Invert();
-
 
         Point parentOriginLogical =
             toLogical.Transform(
                 parentOrigin);
 
-
         double minLeft =
             SystemParameters.WorkArea.Left -
             parentOriginLogical.X;
-
 
         double maxLeft =
             SystemParameters.WorkArea.Right -
             newWidth -
             parentOriginLogical.X;
 
-
         if(maxLeft < minLeft)
             maxLeft = minLeft;
-
 
         if(newLeft < minLeft)
             newLeft = minLeft;
 
-
         if(newLeft > maxLeft)
             newLeft = maxLeft;
-
 
         // 变化太小就不动
         // 避免每帧重复写窗口矩形
@@ -2315,7 +1850,6 @@ public partial class MainWindow : Window
            Math.Abs(width - newWidth) < 0.5 &&
            Math.Abs(height - newHeight) < 0.5)
             return;
-
 
         // 位置与大小一次性写入
         // 避免先改宽度再移动产生闪帧
@@ -2328,9 +1862,6 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
     // ==========================
     // 启动时立即应用宽度
     // 不做动画
@@ -2342,19 +1873,15 @@ public partial class MainWindow : Window
         double target =
             CalculateDockWidth();
 
-
         dockWidthTarget =
             target;
-
 
         DockBody.BeginAnimation(
             WidthProperty,
             null);
 
-
         DockBody.Width =
             target;
-
 
         // 窗口宽度走原子写入
         // 直接用 WPF 的 Width 属性会把窗口
@@ -2364,9 +1891,6 @@ public partial class MainWindow : Window
             target);
 
     }
-
-
-
 
     // ==========================
     // Dock宽度平滑扩展
@@ -2378,10 +1902,8 @@ public partial class MainWindow : Window
         double target =
             CalculateDockWidth();
 
-
         dockWidthTarget =
             target;
-
 
         // 收起 / 收起动画期间
         // 只记录目标宽度
@@ -2391,15 +1913,12 @@ public partial class MainWindow : Window
            isCollapseAnimating)
             return;
 
-
         double current =
             DockBody.Width;
-
 
         if(double.IsNaN(current) ||
            current <= 0)
             current = MinDockWidth;
-
 
         // 动画期间窗口必须更宽
         // 否则Dock会被窗口裁掉
@@ -2408,7 +1927,6 @@ public partial class MainWindow : Window
             Math.Max(
                 current,
                 target));
-
 
         // 宽度没有变化
 
@@ -2420,19 +1938,15 @@ public partial class MainWindow : Window
                 WidthProperty,
                 null);
 
-
             DockBody.Width =
                 target;
-
 
             ResizeWindowTo(
                 target);
 
-
             return;
 
         }
-
 
         // 动画进行中再次触发时
         // 先固定基值，避免结束后跳变
@@ -2445,7 +1959,6 @@ public partial class MainWindow : Window
 
         }
 
-
         DoubleAnimation animation =
             new DoubleAnimation
             {
@@ -2453,15 +1966,12 @@ public partial class MainWindow : Window
                 From =
                 current,
 
-
                 To =
                 target,
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(
                     DockWidthDuration),
-
 
                 EasingFunction =
                 new CubicEase
@@ -2472,25 +1982,19 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         animation.Completed +=
             DockWidth_Completed;
-
 
         DockBody.BeginAnimation(
             WidthProperty,
             animation);
 
     }
-
-
-
 
     // ==========================
     // 宽度动画结束
@@ -2508,18 +2012,15 @@ public partial class MainWindow : Window
            isCollapseAnimating)
             return;
 
-
         // 先固定基值再移除动画
         // 数值不会跳变
 
         DockBody.Width =
             dockWidthTarget;
 
-
         DockBody.BeginAnimation(
             WidthProperty,
             null);
-
 
         // 窗口收回，与Dock等宽
 
@@ -2528,13 +2029,9 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
     // ==========================
     // 收起 / 展开：箭头按钮
     // ==========================
-
 
     // 箭头按下
     // 拦截事件，避免触发 DockBody 的点击逻辑
@@ -2549,13 +2046,11 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         DockDrag_Down(
             sender,
             e);
 
     }
-
 
     // 箭头悬停高亮
 
@@ -2573,7 +2068,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void CollapseButton_MouseLeave(
         object sender,
         MouseEventArgs e)
@@ -2588,7 +2082,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 点击箭头：收起 Dock
 
     private void CollapseButton_Click(
@@ -2598,14 +2091,12 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         // 展板会在 SetCollapsed 里立即收起
         // 避免展板高度被记进 dockWindowHeight
 
         SetCollapsed(true);
 
     }
-
 
     // 双击小 Logo：展开 Dock
 
@@ -2621,11 +2112,9 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         DockDrag_Down(
             sender,
             e);
-
 
         // 双击展开
         // 该窗口拿不到系统双击消息
@@ -2635,10 +2124,8 @@ public partial class MainWindow : Window
             e.GetPosition(
                 CollapseLogo);
 
-
         bool doubleClicked =
             e.ClickCount >= 2;
-
 
         if(!doubleClicked)
         {
@@ -2647,16 +2134,13 @@ public partial class MainWindow : Window
                 (DateTime.Now - lastLogoClickTime)
                 .TotalMilliseconds;
 
-
             double dx =
                 now.X -
                 lastLogoClickPoint.X;
 
-
             double dy =
                 now.Y -
                 lastLogoClickPoint.Y;
-
 
             doubleClicked =
                 elapsed >= 0 &&
@@ -2666,35 +2150,28 @@ public partial class MainWindow : Window
 
         }
 
-
         if(doubleClicked)
         {
 
             lastLogoClickTime =
                 DateTime.MinValue;
 
-
             lastLogoClickPoint =
                 new Point(-9999, -9999);
 
-
             SetCollapsed(false);
-
 
             return;
 
         }
 
-
         lastLogoClickTime =
             DateTime.Now;
-
 
         lastLogoClickPoint =
             now;
 
     }
-
 
     // ==========================
     // 收起 / 展开主逻辑
@@ -2715,20 +2192,15 @@ public partial class MainWindow : Window
         CloseLaunchBoard(
             true);
 
-
         if(isCollapseAnimating)
             return;
-
 
         if(isCollapsed == collapsed)
             return;
 
-
         isCollapseAnimating = true;
 
-
         isCollapsed = collapsed;
-
 
         // 锁定动画期间不动的基准
         // 中心与底边取自当前真实矩形
@@ -2737,7 +2209,6 @@ public partial class MainWindow : Window
         double anchorTop;
         double anchorWidth;
         double anchorHeight;
-
 
         if(TryGetWindowBounds(
             out anchorLeft,
@@ -2749,7 +2220,6 @@ public partial class MainWindow : Window
             collapseAnchorCenterX =
                 anchorLeft +
                 anchorWidth / 2;
-
 
             collapseAnchorBottom =
                 anchorTop +
@@ -2763,16 +2233,13 @@ public partial class MainWindow : Window
             collapseAnchorCenterX =
                 double.NaN;
 
-
             collapseAnchorBottom =
                 double.NaN;
 
         }
 
-
         double fromWidth =
             DockBody.Width;
-
 
         if(double.IsNaN(fromWidth) ||
            fromWidth <= 0)
@@ -2780,7 +2247,6 @@ public partial class MainWindow : Window
                 collapsed
                 ? dockWidthTarget
                 : CollapseSize;
-
 
         // 记录展开状态下的真实高度
         // 展开时按记录值还原
@@ -2801,7 +2267,6 @@ public partial class MainWindow : Window
 
             double windowHeight;
 
-
             if(TryGetWindowBounds(
                 out windowLeft,
                 out windowTop,
@@ -2813,7 +2278,6 @@ public partial class MainWindow : Window
                         windowHeight,
                         DockExpandedHeight);
 
-
             if(DockBody.Height > 0 &&
                !double.IsNaN(
                    DockBody.Height))
@@ -2822,16 +2286,13 @@ public partial class MainWindow : Window
 
         }
 
-
         if(dockBodyHeight <= 0)
             dockBodyHeight =
                 DockExpandedHeight;
 
-
         if(dockWindowHeight <= 0)
             dockWindowHeight =
                 dockBodyHeight;
-
 
         // 收起后的圆形直径
         // 就是展开状态下胶囊的真实高度
@@ -2840,7 +2301,6 @@ public partial class MainWindow : Window
         CollapseSize =
             dockBodyHeight;
 
-
         // 圆形里的 Logo 边长跟着直径走
         // 直径的 64% 左右
         // 太小会显得空，太大会顶到圆边
@@ -2848,12 +2308,10 @@ public partial class MainWindow : Window
         ApplyCollapseLogoSize(
             CollapseSize);
 
-
         double toWidth =
             collapsed
             ? CollapseSize
             : CalculateDockWidth();
-
 
         // 高度全程保持不变
         // 收缩只改宽度：宽度缩到与高度相等就是正圆
@@ -2861,13 +2319,11 @@ public partial class MainWindow : Window
         double toHeight =
             dockBodyHeight;
 
-
         // 展开目标宽度先记住
         // 收起期间图标增减不影响本次动画
 
         if(!collapsed)
             dockWidthTarget = toWidth;
-
 
         if(collapsed)
         {
@@ -2882,14 +2338,12 @@ public partial class MainWindow : Window
                 CollapseContentFade,
                 EasingMode.EaseOut);
 
-
             FadeElement(
                 LaunchButton,
                 0,
                 0,
                 CollapseContentFade,
                 EasingMode.EaseOut);
-
 
             FadeElement(
                 CollapseArrow,
@@ -2898,13 +2352,11 @@ public partial class MainWindow : Window
                 CollapseContentFade,
                 EasingMode.EaseOut);
 
-
             // Logo 在尾段淡入
             // 宽度收成正圆的那一刻刚好完全露出
 
             CollapseLogo.Visibility =
                 Visibility.Visible;
-
 
             FadeElement(
                 CollapseLogo,
@@ -2914,12 +2366,10 @@ public partial class MainWindow : Window
                 CollapseLogoFade,
                 EasingMode.EaseOut);
 
-
             // 淡入的同时开始匀速自转
             // Logo 露出来的那一刻已经在转，不会先静止再起步
 
             StartLogoSpin();
-
 
             // 收起方向：末尾直接启动宽度动画
             //（展开方向的这一步排在 2 帧之后，见 DockRendering）
@@ -2961,16 +2411,13 @@ public partial class MainWindow : Window
 
             PrepareCollapseLogoForExpand();
 
-
             // 图标与箭头延迟淡入
 
             IconPanel.Visibility =
                 Visibility.Visible;
 
-
             IconPanel.Opacity =
                 0;
-
 
             FadeElement(
                 IconPanel,
@@ -2979,15 +2426,12 @@ public partial class MainWindow : Window
                 260,
                 EasingMode.EaseOut);
 
-
             CollapseButton.Visibility =
                 Visibility.Visible;
-
 
             if(SettingsButton != null)
                 SettingsButton.Visibility =
                     Visibility.Visible;
-
 
             // 九点阵跟着图标一起淡入
             // 先清掉收起时的淡出动画，从 0 开始
@@ -2996,14 +2440,11 @@ public partial class MainWindow : Window
                 OpacityProperty,
                 null);
 
-
             LaunchButton.Opacity =
                 0;
 
-
             LaunchButton.Visibility =
                 Visibility.Visible;
-
 
             FadeElement(
                 LaunchButton,
@@ -3012,14 +2453,12 @@ public partial class MainWindow : Window
                 260,
                 EasingMode.EaseOut);
 
-
             FadeElement(
                 CollapseArrow,
                 0.55,
                 150,
                 220,
                 EasingMode.EaseOut);
-
 
             // 展开动画开始前
             // 先把窗口一次性撑到最终尺寸
@@ -3040,32 +2479,25 @@ public partial class MainWindow : Window
                 ? dockWindowHeight
                 : DockExpandedHeight;
 
-
             expandResizeToWidth =
                 toWidth;
-
 
             expandResizeWindowHeight =
                 expandWindowHeight;
 
-
             expandResizeFromWidth =
                 fromWidth;
-
 
             expandResizeToHeight =
                 toHeight;
 
-
             expandResizeFrameWait =
                 2;
-
 
             expandResizePending =
                 true;
 
         }
-
 
         // 收起时窗口保持展开尺寸不动
         // 圆在宽窗口里居中收缩，不会裁到任何一帧
@@ -3073,7 +2505,6 @@ public partial class MainWindow : Window
         // 展开方向的窗口矩形则由 DockRendering 等 2 帧之后再改
 
     }
-
 
     // ==========================
     // DockBody 宽度动画：唯一入口
@@ -3097,10 +2528,8 @@ public partial class MainWindow : Window
         DockBody.Width =
             fromWidth;
 
-
         DockBody.Height =
             toHeight;
-
 
         // 高度不做动画
         // 清掉可能残留的高度动画
@@ -3109,7 +2538,6 @@ public partial class MainWindow : Window
         DockBody.BeginAnimation(
             HeightProperty,
             null);
-
 
         // 缓动：CubicEase + EaseOut
         // 先快后慢地收，不闪烁、不跳动
@@ -3123,7 +2551,6 @@ public partial class MainWindow : Window
 
             };
 
-
         DoubleAnimation widthAnimation =
             new DoubleAnimation
             {
@@ -3134,21 +2561,17 @@ public partial class MainWindow : Window
                 To =
                 toWidth,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     CollapseDuration),
 
-
                 EasingFunction =
                 ease,
-
 
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
-
 
         // 圆角固定成高度的一半
         // 高度全程不变：展开 100、收起 100
@@ -3162,11 +2585,9 @@ public partial class MainWindow : Window
         double toRadius =
             dockBodyHeight / 2;
 
-
         DockBody.CornerRadius =
             new CornerRadius(
                 toRadius);
-
 
         widthAnimation.Completed +=
             (s,e) =>
@@ -3174,15 +2595,11 @@ public partial class MainWindow : Window
                     collapsed,
                     toWidth);
 
-
         DockBody.BeginAnimation(
             WidthProperty,
             widthAnimation);
 
     }
-
-
-
 
     // ==========================
     // 收起 / 展开动画结束
@@ -3201,11 +2618,9 @@ public partial class MainWindow : Window
             ? CollapseSize
             : targetWidth;
 
-
         DockBody.BeginAnimation(
             WidthProperty,
             null);
-
 
         // 收起时高度仍然是胶囊高度
         // 圆形的直径就等于这个高度
@@ -3216,11 +2631,9 @@ public partial class MainWindow : Window
             ? CollapseSize
             : dockBodyHeight;
 
-
         DockBody.BeginAnimation(
             HeightProperty,
             null);
-
 
         // 圆角收尾：固定成高度的一半
         // 展开、收起两个状态下半径都是 50，数值不跳变
@@ -3229,7 +2642,6 @@ public partial class MainWindow : Window
             new CornerRadius(
                 dockBodyHeight / 2);
 
-
         if(collapsed)
         {
 
@@ -3237,27 +2649,21 @@ public partial class MainWindow : Window
                 OpacityProperty,
                 null);
 
-
             IconPanel.Opacity =
                 0;
 
-
             IconPanel.Visibility =
                 Visibility.Collapsed;
-
 
             CollapseArrow.BeginAnimation(
                 OpacityProperty,
                 null);
 
-
             CollapseArrow.Opacity =
                 0.55;
 
-
             CollapseButton.Visibility =
                 Visibility.Collapsed;
-
 
             // 收起状态下齿轮一起藏起来
 
@@ -3265,34 +2671,27 @@ public partial class MainWindow : Window
                 SettingsButton.Visibility =
                     Visibility.Collapsed;
 
-
             // 顺便把材质设置面板收掉
             // 不让它孤零零留在已经收起的 Dock 上方
 
             CloseDockSettingsPanel(false);
 
-
             LaunchButton.BeginAnimation(
                 OpacityProperty,
                 null);
 
-
             LaunchButton.Opacity =
                 0;
 
-
             LaunchButton.Visibility =
                 Visibility.Collapsed;
-
 
             CollapseLogo.BeginAnimation(
                 OpacityProperty,
                 null);
 
-
             CollapseLogo.Opacity =
                 1;
-
 
             // 窗口收成和正圆一样大（直径 = 胶囊高度）
             // 底边与中心仍在原处，视觉上就是原地向内收缩
@@ -3313,7 +2712,6 @@ public partial class MainWindow : Window
             DockBody.CacheMode =
                 new BitmapCache();
 
-
             // 展开收尾：停掉首帧那个 0.05 秒的淡入 Storyboard
             // Logo 的可见性在展开状态下就是 Collapsed，
             // 下一轮收起时 SetCollapsed 会照旧把它淡入
@@ -3328,37 +2726,29 @@ public partial class MainWindow : Window
 
             }
 
-
             IconPanel.BeginAnimation(
                 OpacityProperty,
                 null);
 
-
             IconPanel.Opacity =
                 1;
-
 
             CollapseArrow.BeginAnimation(
                 OpacityProperty,
                 null);
 
-
             CollapseArrow.Opacity =
                 0.55;
-
 
             CollapseLogo.BeginAnimation(
                 OpacityProperty,
                 null);
 
-
             CollapseLogo.Opacity =
                 0;
 
-
             CollapseLogo.Visibility =
                 Visibility.Collapsed;
-
 
             // Logo 已经完全藏住
             // 这时候停转并把角度归零，画面上看不出来
@@ -3368,9 +2758,7 @@ public partial class MainWindow : Window
 
         }
 
-
         isCollapseAnimating = false;
-
 
         // 展开后按当前图标数量校正宽度
         // 收起期间加入的新图标也能补上
@@ -3379,7 +2767,6 @@ public partial class MainWindow : Window
             AnimateDockWidth();
 
     }
-
 
     // ==========================
     // 展开用的「等帧」状态 + 首个淡入 Storyboard
@@ -3403,7 +2790,6 @@ public partial class MainWindow : Window
     private double expandResizeToHeight;
 
     private Storyboard? logoFirstFrameFadeIn;
-
 
     // ==========================
     // 展开前的「第一帧兜底」
@@ -3438,12 +2824,10 @@ public partial class MainWindow : Window
         if(CollapseLogo == null)
             return;
 
-
         // 1) 先把挂起的排版全部走完
         //    这时候读到的坐标才是收缩状态下算过的真值
 
         RootGrid.UpdateLayout();
-
 
         // 2) 上一轮可能还留着一个首帧淡入 Storyboard
         //    先停掉，免得同一个属性上叠两个时钟
@@ -3458,7 +2842,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // Logo 从第一帧起就出局
         // 残留的 Opacity 动画必须先摘掉
         // 否则本地值写不进去（动画优先级高于本地值）
@@ -3467,10 +2850,8 @@ public partial class MainWindow : Window
             OpacityProperty,
             null);
 
-
         CollapseLogo.Opacity =
             0;
-
 
         // 连可见性一起收掉：
         // 这样「窗口改尺寸那一帧」无论怎么合成都画不出 Logo
@@ -3478,7 +2859,6 @@ public partial class MainWindow : Window
 
         CollapseLogo.Visibility =
             Visibility.Collapsed;
-
 
         // 3) 把渲染层位移复位到收缩状态的起始坐标
         //    收缩状态下 Logo 在圆里居中，基准就是「零位移」
@@ -3493,21 +2873,17 @@ public partial class MainWindow : Window
                 TranslateTransform.XProperty,
                 null);
 
-
             CollapseLogoTranslate.BeginAnimation(
                 TranslateTransform.YProperty,
                 null);
 
-
             CollapseLogoTranslate.X =
                 0;
-
 
             CollapseLogoTranslate.Y =
                 0;
 
         }
-
 
         // 4) 边距同样压回收缩状态的基准 0
         //    只要不是 0 就说明有残值，必须清掉
@@ -3516,14 +2892,12 @@ public partial class MainWindow : Window
         Thickness logoMargin =
             CollapseLogo.Margin;
 
-
         if(logoMargin.Left != 0 ||
            logoMargin.Top != 0 ||
            logoMargin.Right != 0 ||
            logoMargin.Bottom != 0)
             CollapseLogo.Margin =
                 new Thickness(0);
-
 
         // 4) 策略 3：DockBody 原本挂着 CacheMode=BitmapCache
         //    它会把整块 DockBody 先画成一张位图再贴出来。
@@ -3535,12 +2909,10 @@ public partial class MainWindow : Window
         DockBody.CacheMode =
             null;
 
-
         // 5) 复位后再同步排版一次
         //    让第 3、4 步写回去的坐标立刻生效
 
         RootGrid.UpdateLayout();
-
 
         // 6) 策略 1：0.05 秒的 Storyboard 淡入
         //    动画里不写 From（起点 = 上面压好的基值 0）
@@ -3550,7 +2922,6 @@ public partial class MainWindow : Window
         Storyboard fadeIn =
             new Storyboard();
 
-
         DoubleAnimation fadeInAnimation =
             new DoubleAnimation
             {
@@ -3558,40 +2929,32 @@ public partial class MainWindow : Window
                 To =
                 1,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(50),
-
 
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         Storyboard.SetTarget(
             fadeInAnimation,
             CollapseLogo);
-
 
         Storyboard.SetTargetProperty(
             fadeInAnimation,
             new PropertyPath(
                 OpacityProperty));
 
-
         fadeIn.Children.Add(
             fadeInAnimation);
 
-
         fadeIn.Begin();
-
 
         logoFirstFrameFadeIn =
             fadeIn;
 
     }
-
 
     // ==========================
     // 窗口矩形一次性收放
@@ -3610,11 +2973,9 @@ public partial class MainWindow : Window
            targetWidth <= 0)
             return;
 
-
         if(double.IsNaN(targetHeight) ||
            targetHeight <= 0)
             return;
-
 
         double left;
 
@@ -3624,14 +2985,12 @@ public partial class MainWindow : Window
 
         double height;
 
-
         if(!TryGetWindowBounds(
             out left,
             out top,
             out width,
             out height))
             return;
-
 
         // 中心与底边在动画期间保持不动
         // 优先用动画开始时锁定的基准
@@ -3642,31 +3001,25 @@ public partial class MainWindow : Window
               width / 2
             : collapseAnchorCenterX;
 
-
         double bottom =
             double.IsNaN(collapseAnchorBottom)
             ? top +
               height
             : collapseAnchorBottom;
 
-
         double newLeft =
             center -
             targetWidth / 2;
-
 
         double newTop =
             bottom -
             targetHeight;
 
-
         double newWidth =
             targetWidth;
 
-
         double newHeight =
             targetHeight;
-
 
         // 吸附到像素网格
         // 宽高取偶数、中心取整
@@ -3680,7 +3033,6 @@ public partial class MainWindow : Window
             ref newWidth,
             ref newHeight);
 
-
         // 变化太小就不动
         // 避免每帧重复写窗口矩形
 
@@ -3690,7 +3042,6 @@ public partial class MainWindow : Window
            Math.Abs(height - newHeight) < 0.5)
             return;
 
-
         ApplyWindowBounds(
             newLeft,
             newTop,
@@ -3698,7 +3049,6 @@ public partial class MainWindow : Window
             newHeight);
 
     }
-
 
     // ==========================
     // 圆形里的 Logo 尺寸
@@ -3715,26 +3065,21 @@ public partial class MainWindow : Window
            circleSize <= 0)
             return;
 
-
         double logoSize =
             Math.Round(
                 circleSize *
                 CollapseLogoRatio);
 
-
         if(logoSize < 16)
             logoSize = 16;
 
-
         CollapseLogo.Width =
             logoSize;
-
 
         CollapseLogo.Height =
             logoSize;
 
     }
-
 
     // ==========================
     // 收起圆里 Logo 的缓慢自转
@@ -3753,7 +3098,6 @@ public partial class MainWindow : Window
         if(CollapseLogoRotate == null)
             return;
 
-
         // 匀速：不给 EasingFunction
         // 帧与帧之间角度严格等分
         // 没有加速 / 减速，就没有顿挫感
@@ -3765,15 +3109,12 @@ public partial class MainWindow : Window
                 From =
                 0,
 
-
                 To =
                 360,
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(
                     LogoSpinDuration),
-
 
                 // 无限循环
                 // 0° 与 360° 是同一张画面
@@ -3783,7 +3124,6 @@ public partial class MainWindow : Window
                 RepeatBehavior.Forever
 
             };
-
 
         // 动画挂在 Transform 上
         // 不挂 Border 本身
@@ -3795,7 +3135,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 展开时停转
     // 由 Collapse_Completed 在 Logo 彻底隐藏后调用
     // 此刻角度归零画面上看不见，不会闪
@@ -3806,7 +3145,6 @@ public partial class MainWindow : Window
         if(CollapseLogoRotate == null)
             return;
 
-
         // 先摘掉动画，再把基值写回 0
         // 下一轮收起仍然从 0° 开始转
 
@@ -3814,17 +3152,14 @@ public partial class MainWindow : Window
             RotateTransform.AngleProperty,
             null);
 
-
         CollapseLogoRotate.Angle =
             0;
 
     }
 
-
     // ==========================
     // 启动板：九点点阵按钮
     // ==========================
-
 
     // 按下九点按钮
     // 拦截事件，避免触发 DockBody 的点击逻辑
@@ -3838,13 +3173,11 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         DockDrag_Down(
             sender,
             e);
 
     }
-
 
     // 悬停高亮
 
@@ -3860,12 +3193,10 @@ public partial class MainWindow : Window
             140,
             EasingMode.EaseOut);
 
-
         ScaleLaunchButton(
             1.08);
 
     }
-
 
     private void LaunchButton_MouseLeave(
         object sender,
@@ -3879,12 +3210,10 @@ public partial class MainWindow : Window
             200,
             EasingMode.EaseOut);
 
-
         ScaleLaunchButton(
             1);
 
     }
-
 
     // 图标缩放
     // 与 Dock 图标悬停放大的手感保持一致
@@ -3899,11 +3228,9 @@ public partial class MainWindow : Window
 
                 To = scale,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     160),
-
 
                 EasingFunction =
                 new CubicEase
@@ -3914,24 +3241,20 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         LaunchButtonScale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             animation);
-
 
         LaunchButtonScale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
             animation);
 
     }
-
 
     // ==========================
     // Dock 材质设置：齿轮按钮
@@ -3941,11 +3264,9 @@ public partial class MainWindow : Window
 
     private bool isDockSettingsOpen = false;
 
-
     // 是否已跟随壁纸取色
 
     private bool isDockTinted = false;
-
 
     // 各玻璃层的基准不透明度
     // 必须与 XAML 里写的值一致
@@ -3955,32 +3276,26 @@ public partial class MainWindow : Window
     private const double DockGlassSweepBaseOpacity = 0.38;
     private const double DockGlassRippleBaseOpacity = 0.18;
 
-
     // 雾面层最大浓度（模糊拉到 100 时）
 
     private const double DockGlassFogMaxOpacity = 0.45;
-
 
     // 模糊同时把内部透射层加浓一点，更像真正的磨砂玻璃
 
     private const double DockGlassFrostBlurBoost = 0.17;
 
-
     // 模糊同时压掉液态折射波纹
 
     private const double DockGlassRippleBlurFade = 0.55;
-
 
     // 壁纸色调层浓度
 
     private const double DockGlassTintOpacity = 0.30;
 
-
     // 两个滑块的当前值
 
     private double dockOpacityValue = 1.0;
     private double dockBlurValue = 0.0;
-
 
     // 材质预设：0 = 经典亚克力，1 = 极简纯色，2 = 高光质感
     // 数值与 Settings.json 的 materialPreset 完全对应
@@ -3992,10 +3307,8 @@ public partial class MainWindow : Window
         Glossy = 2
     }
 
-
     private DockMaterialPreset dockMaterialPreset =
         DockMaterialPreset.Acrylic;
-
 
     // ==========================
     // 展板材质：与 Dock 完全独立
@@ -4018,7 +3331,6 @@ public partial class MainWindow : Window
     private double launchBoardOpacityValue = 0.8;
     private double launchBoardBlurValue = 30.0;
 
-
     // ==========================
     // 展板自定义壁纸
     // ==========================
@@ -4037,17 +3349,14 @@ public partial class MainWindow : Window
             "GlassDock",
             "LaunchBoardWallpaper.json");
 
-
     // 当前壁纸：路径为空 = 没选壁纸
 
     private string launchBoardWallpaperPath = "";
-
 
     // 壁纸层自己的不透明度，默认 0.8
     // 与展板材质的 launchBoardOpacityValue 完全独立
 
     private double launchBoardWallpaperOpacityValue = 0.8;
-
 
     // 壁纸裁剪：缩放 + 平移
     // scale 范围 1.0 - 5.0（1.0 = 铺满，不露出空白）；
@@ -4080,7 +3389,6 @@ public partial class MainWindow : Window
 
     private const double LaunchBoardWallpaperCropScaleMax = 5.0;
 
-
     // ==========================
     // 两个滑块的持久化
     // 文件：%AppData%\GlassDock\Settings.json
@@ -4100,13 +3408,11 @@ public partial class MainWindow : Window
             "GlassDock",
             "Settings.json");
 
-
     // 正在把文件里的值灌进滑块
     // 这期间 ValueChanged 不许回写文件
     // 否则启动时会拿着刚读到的值再写一遍（值相同还好，万一被夹过就白读了）
 
     private bool isLoadingDockSettings = false;
-
 
     // 拖动滑块时 ValueChanged 会连着触发几十次
     // 所以攒一下再落盘：最后一次变化之后约 0.35 秒写一次
@@ -4114,10 +3420,7 @@ public partial class MainWindow : Window
 
     private DispatcherTimer? dockSettingsSaveTimer = null;
 
-
     private const double DockSettingsSaveDelay = 350;
-
-
 
     // 齿轮按下：先交给全局拖动逻辑
     // 和收起按钮一致，按住齿轮也能拖动整个 Dock
@@ -4135,7 +3438,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 齿轮松开：只有判定为点击，才开关设置面板
 
     private void SettingsButton_Click(
@@ -4144,7 +3446,6 @@ public partial class MainWindow : Window
     {
 
         e.Handled = true;
-
 
         // 刚刚发生的是拖动
         // 本次松手不开关面板
@@ -4158,13 +3459,11 @@ public partial class MainWindow : Window
 
         }
 
-
         // 收起状态没有齿轮
 
         if(isCollapsed ||
            isCollapseAnimating)
             return;
-
 
         // 展板与设置面板不会同时出现
 
@@ -4172,11 +3471,9 @@ public partial class MainWindow : Window
             CloseLaunchBoard(
                 false);
 
-
         ToggleDockSettingsPanel();
 
     }
-
 
     // 齿轮悬停：提亮 + 轻微放大
 
@@ -4191,7 +3488,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void SettingsButton_MouseLeave(
         object sender,
         MouseEventArgs e)
@@ -4203,7 +3499,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 齿轮缩放：只动 ScaleTransform
     // 不触发任何布局，所以拖动 / 展开时都不掉帧
 
@@ -4213,7 +3508,6 @@ public partial class MainWindow : Window
 
         if(SettingsButtonScale == null)
             return;
-
 
         CubicEase ease =
             new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -4234,7 +3528,6 @@ public partial class MainWindow : Window
                 EasingFunction = ease
             };
 
-
         SettingsButtonScale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             scaleX);
@@ -4244,7 +3537,6 @@ public partial class MainWindow : Window
             scaleY);
 
     }
-
 
     // ==========================
     // Dock 材质设置：面板开关与动画
@@ -4265,14 +3557,12 @@ public partial class MainWindow : Window
         if(DockSettingsPanel == null)
             return;
 
-
         if(isDockSettingsOpen)
             CloseDockSettingsPanel(true);
         else
             ShowDockSettingsCenter();
 
     }
-
 
     // 打开面板：从底边弹出 + 淡入
 
@@ -4282,17 +3572,13 @@ public partial class MainWindow : Window
         if(DockSettingsPanel == null)
             return;
 
-
         if(isDockSettingsOpen)
             return;
 
-
         isDockSettingsOpen = true;
-
 
         DockSettingsPanel.Visibility =
             Visibility.Visible;
-
 
         // 打开面板时先把开关对准真实状态
         // 即使 isLocked 在别处被改过
@@ -4300,24 +3586,20 @@ public partial class MainWindow : Window
 
         UpdateLockToggleState();
 
-
         // 开机自启动开关也同步一次
         // 就算有人手动改过注册表
         // 面板一打开看到的也是真实状态
 
         UpdateStartupToggleState();
 
-
         // 桌面图标处理模式也同步一次
 
         UpdateIconModeUi();
-
 
         AnimateDockSettingsPanel(
             true);
 
     }
-
 
     // 关闭面板
     // animated = false 表示立即关闭（例如收起 Dock 时）
@@ -4329,9 +3611,7 @@ public partial class MainWindow : Window
         if(DockSettingsPanel == null)
             return;
 
-
         isDockSettingsOpen = false;
-
 
         if(!animated)
         {
@@ -4340,21 +3620,17 @@ public partial class MainWindow : Window
                 UIElement.OpacityProperty,
                 null);
 
-
             DockSettingsPanel.Visibility =
                 Visibility.Collapsed;
-
 
             return;
 
         }
 
-
         AnimateDockSettingsPanel(
             false);
 
     }
-
 
     // 面板动画：淡入淡出 + 从底边弹出
     // 只动 Opacity 和 ScaleTransform
@@ -4367,11 +3643,9 @@ public partial class MainWindow : Window
         if(DockSettingsPanel == null)
             return;
 
-
         DockSettingsPanel.BeginAnimation(
             UIElement.OpacityProperty,
             null);
-
 
         if(DockSettingsScale != null)
         {
@@ -4386,10 +3660,8 @@ public partial class MainWindow : Window
 
         }
 
-
         double duration =
             open ? 240 : 150;
-
 
         CubicEase ease =
             new CubicEase
@@ -4397,7 +3669,6 @@ public partial class MainWindow : Window
                 EasingMode = open ? EasingMode.EaseOut
                                   : EasingMode.EaseIn
             };
-
 
         DoubleAnimation fade =
             new DoubleAnimation
@@ -4407,15 +3678,12 @@ public partial class MainWindow : Window
                 EasingFunction = ease
             };
 
-
         if(!open)
             fade.Completed += DockSettingsFadeCompleted;
-
 
         DockSettingsPanel.BeginAnimation(
             UIElement.OpacityProperty,
             fade);
-
 
         if(DockSettingsScale != null)
         {
@@ -4436,7 +3704,6 @@ public partial class MainWindow : Window
                     EasingFunction = ease
                 };
 
-
             DockSettingsScale.BeginAnimation(
                 ScaleTransform.ScaleXProperty,
                 scaleX);
@@ -4449,7 +3716,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 淡出结束：真正把面板藏起来
 
     private void DockSettingsFadeCompleted(
@@ -4460,16 +3726,13 @@ public partial class MainWindow : Window
         if(isDockSettingsOpen)
             return;
 
-
         if(DockSettingsPanel == null)
             return;
-
 
         DockSettingsPanel.Visibility =
             Visibility.Collapsed;
 
     }
-
 
     // ==========================
     // Dock 材质设置：材质刷新与滑块
@@ -4486,7 +3749,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void ApplyDockMaterialAnimated()
     {
 
@@ -4494,7 +3756,6 @@ public partial class MainWindow : Window
             true);
 
     }
-
 
     // 三档预设只决定“每一层最终的不透明度”
     // 经典亚克力完全沿用原来的公式，两个滑块手感不变
@@ -4506,17 +3767,14 @@ public partial class MainWindow : Window
         double alpha =
             dockOpacityValue;
 
-
         if(alpha < 0.05)
             alpha = 0.05;
 
         if(alpha > 1.0)
             alpha = 1.0;
 
-
         double fog =
             dockBlurValue / 100.0;
-
 
         if(fog < 0)
             fog = 0;
@@ -4524,41 +3782,41 @@ public partial class MainWindow : Window
         if(fog > 1)
             fog = 1;
 
-
-        // 默认值 = 经典亚克力：与改动前逐项一致
+        // 透明液态水银玻璃光学权重：中间极清透，边缘（外暗折射边 + 内白高光环）保持立体水滴轮廓
 
         double baseOpacity =
             alpha;
 
         double innerShadowOpacity =
-            alpha;
+            Math.Min(1.0, 0.52 + alpha * 0.48);
 
         double edgeOpacity =
-            alpha;
+            Math.Min(1.0, 0.65 + alpha * 0.35);
 
         double innerLineOpacity =
-            alpha;
+            Math.Min(1.0, 0.68 + alpha * 0.32);
 
         double frostOpacity =
-            (DockGlassFrostBaseOpacity +
-             DockGlassFrostBlurBoost * fog) * alpha;
+            (0.14 + 0.10 * fog) *
+            (0.25 + alpha * 0.75);
 
         double sweepOpacity =
-            DockGlassSweepBaseOpacity * alpha;
+            DockGlassSweepBaseOpacity * 0.45 *
+            (0.25 + alpha * 0.75);
 
         double rippleOpacity =
-            DockGlassRippleBaseOpacity *
+            DockGlassRippleBaseOpacity * 0.55 *
             (1 - DockGlassRippleBlurFade * fog) *
-            alpha;
+            (0.25 + alpha * 0.75);
 
         double fogOpacity =
-            DockGlassFogMaxOpacity * fog * alpha;
+            0.22 * fog *
+            (0.15 + alpha * 0.85);
 
         double tintOpacity =
             isDockTinted
-            ? DockGlassTintOpacity * alpha
+            ? DockGlassTintOpacity * (0.25 + alpha * 0.75)
             : 0;
-
 
         // 预设专属层
 
@@ -4569,8 +3827,7 @@ public partial class MainWindow : Window
             0;
 
         double highlightOpacity =
-            0;
-
+            Math.Min(1.0, 0.28 + alpha * 0.32);
 
         if(dockMaterialPreset ==
            DockMaterialPreset.Minimal)
@@ -4588,6 +3845,7 @@ public partial class MainWindow : Window
             rippleOpacity = 0;
             fogOpacity = 0;
             tintOpacity = 0;
+            highlightOpacity = 0;
 
             minimalFillOpacity =
                 alpha;
@@ -4600,65 +3858,83 @@ public partial class MainWindow : Window
                 DockMaterialPreset.Glossy)
         {
 
-            // 高光质感：保留轻度模糊
-            // 模糊最多按 35% 参与，避免整块 Dock 发白发灰；
-            // 原有高光 / 波纹压淡，让斜向反光层成为主角
+            // 参考图同款液态高光质感：中间完全通透，外暗边 + 内白高光环清晰晶莹
 
             double lightFog =
                 Math.Min(
                     fog,
-                    0.35);
+                    0.30);
 
             baseOpacity =
-                alpha * 0.88;
-
-            innerShadowOpacity =
-                alpha * 0.75;
-
-            edgeOpacity =
                 alpha * 0.65;
 
+            innerShadowOpacity =
+                Math.Min(1.0, 0.64 + alpha * 0.36);
+
+            edgeOpacity =
+                Math.Min(1.0, 0.76 + alpha * 0.24);
+
             innerLineOpacity =
-                alpha * 0.55;
+                Math.Min(1.0, 0.80 + alpha * 0.20);
 
             frostOpacity =
-                (DockGlassFrostBaseOpacity +
-                 DockGlassFrostBlurBoost * lightFog) *
-                alpha * 0.85;
+                (0.14 + 0.08 * lightFog) *
+                (0.25 + alpha * 0.75);
 
             sweepOpacity =
-                DockGlassSweepBaseOpacity * alpha * 0.35;
+                DockGlassSweepBaseOpacity * 0.30 *
+                (0.25 + alpha * 0.50);
 
             rippleOpacity =
-                DockGlassRippleBaseOpacity *
+                DockGlassRippleBaseOpacity * 0.45 *
                 (1 - DockGlassRippleBlurFade * lightFog) *
-                alpha * 0.45;
+                (0.25 + alpha * 0.50);
 
             fogOpacity =
-                DockGlassFogMaxOpacity * lightFog * alpha;
+                0.16 * lightFog *
+                (0.15 + alpha * 0.85);
 
             tintOpacity =
                 isDockTinted
-                ? DockGlassTintOpacity * alpha * 0.7
+                ? DockGlassTintOpacity * (0.20 + alpha * 0.55)
                 : 0;
 
             highlightOpacity =
-                alpha;
+                Math.Min(1.0, 0.45 + alpha * 0.35);
 
         }
 
+        if(SyncLiquidGlassMaterial())
+        {
+
+            // GPU 液态玻璃已接管 Dock 背景折射、色散与流动高光
+            // 关闭旧的静态磨砂层，避免叠加出均匀半透明磨砂感
+
+            SetLayerOpacity(DockGlassBase, 1.0);
+            SetLayerOpacity(DockGlassInnerShadow, 0.0);
+            SetLayerOpacity(DockGlassEdge, 0.0);
+            SetLayerOpacity(DockGlassInnerLine, 0.0);
+            SetLayerOpacity(DockGlassFrost, 0.0);
+            SetLayerOpacity(DockGlassSweep, 0.0);
+            SetLayerOpacity(DockGlassRipple, 0.0);
+            SetLayerOpacity(DockGlassFog, 0.0);
+            SetLayerOpacity(DockGlassTint, isDockTinted ? DockGlassTintOpacity * 0.25 : 0.0);
+            SetLayerOpacity(DockMinimalFill, 0.0);
+            SetLayerOpacity(DockMinimalBorder, 0.0);
+            SetLayerOpacity(DockGlassHighlight, 0.0);
+            return;
+
+        }
 
         // 只改各层 Opacity：
         // 拖滑块直接赋值，切预设走动画
 
         Action<UIElement, double> apply;
 
-
         if(animate)
             apply = AnimateLayerOpacity;
         else
             apply = SetLayerOpacity;
-
 
         apply(
             DockGlassBase,
@@ -4710,7 +3986,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================
     // 材质预设：切换与归一化
     // ==========================
@@ -4723,7 +3998,6 @@ public partial class MainWindow : Window
 
         dockMaterialPreset =
             preset;
-
 
         // 经典亚克力：复用现有的 AcrylicHelper
         // 分层窗口上 Helper 会安全跳过系统背板，
@@ -4751,14 +4025,12 @@ public partial class MainWindow : Window
 
         }
 
-
         if(animate)
             ApplyDockMaterialAnimated();
         else
             ApplyDockMaterial();
 
     }
-
 
     // 0 / 1 / 2 之外的值一律夹回合法范围
     // 手改配置文件塞进 NaN / 99 也不会把界面搞坏
@@ -4771,11 +4043,9 @@ public partial class MainWindow : Window
            double.IsInfinity(value))
             return DockMaterialPreset.Acrylic;
 
-
         int index =
             (int)Math.Round(
                 value);
-
 
         if(index < 0)
             index = 0;
@@ -4783,12 +4053,10 @@ public partial class MainWindow : Window
         if(index > 2)
             index = 2;
 
-
         return
             (DockMaterialPreset)index;
 
     }
-
 
     // ==========================
     // 展板材质：透明度 / 模糊度
@@ -4803,17 +4071,14 @@ public partial class MainWindow : Window
         double alpha =
             launchBoardOpacityValue;
 
-
         if(alpha < 0.05)
             alpha = 0.05;
 
         if(alpha > 1.0)
             alpha = 1.0;
 
-
         double fog =
             launchBoardBlurValue / 100.0;
-
 
         if(fog < 0)
             fog = 0;
@@ -4821,8 +4086,7 @@ public partial class MainWindow : Window
         if(fog > 1)
             fog = 1;
 
-
-        // 背景主体 / 内部阴影 / 菲涅尔边缘 / 内部高光线
+        // 透明液态水银玻璃光学权重：中间清澈透底，边缘暗折射 + 纯白高光环保持立体感
 
         SetLayerOpacity(
             LaunchBoardGlassBase,
@@ -4830,33 +4094,35 @@ public partial class MainWindow : Window
 
         SetLayerOpacity(
             LaunchBoardGlassInnerShadow,
-            alpha);
+            Math.Min(1.0, 0.56 + alpha * 0.44));
+
+        SetLayerOpacity(
+            LaunchBoardGlassHighlight,
+            Math.Min(1.0, 0.35 + alpha * 0.35));
 
         SetLayerOpacity(
             LaunchBoardGlassEdge,
-            alpha);
+            Math.Min(1.0, 0.68 + alpha * 0.32));
 
         SetLayerOpacity(
             LaunchBoardGlassInnerLine,
-            alpha);
+            Math.Min(1.0, 0.72 + alpha * 0.28));
 
-
-        // 内部玻璃透射层：越模糊越浓，和 Dock 的磨砂手感一致
+        // 柔和液态曲面透射层
 
         SetLayerOpacity(
             LaunchBoardGlassFrost,
-            (LaunchBoardGlassFrostBaseOpacity +
-             LaunchBoardGlassFrostBlurBoost * fog) * alpha);
+            (0.14 + 0.10 * fog) *
+            (0.25 + alpha * 0.75));
 
-
-        // 雾面层：模糊滑块的主输出
+        // 柔和雾面层：模糊滑块的主输出
 
         SetLayerOpacity(
             LaunchBoardGlassFog,
-            LaunchBoardGlassFogMaxOpacity * fog * alpha);
+            0.22 * fog *
+            (0.15 + alpha * 0.85));
 
     }
-
 
     // 统一的空引用保护
     // 预设切换会留下 HoldEnd 动画，先摘掉再赋值
@@ -4870,21 +4136,17 @@ public partial class MainWindow : Window
         if(layer == null)
             return;
 
-
         if(opacity < 0)
             opacity = 0;
-
 
         layer.BeginAnimation(
             UIElement.OpacityProperty,
             null);
 
-
         layer.Opacity =
             opacity;
 
     }
-
 
     // 预设切换专用：220ms 缓出，避免生硬跳变
 
@@ -4896,15 +4158,12 @@ public partial class MainWindow : Window
         if(layer == null)
             return;
 
-
         if(opacity < 0)
             opacity = 0;
-
 
         if(double.IsNaN(opacity) ||
            double.IsInfinity(opacity))
             return;
-
 
         try
         {
@@ -4950,7 +4209,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 透明度滑块：0.1 - 1.0
 
     private void DockOpacity_ValueChanged(
@@ -4961,14 +4219,11 @@ public partial class MainWindow : Window
         dockOpacityValue =
             e.NewValue;
 
-
         if(DockOpacityText != null)
             DockOpacityText.Text =
                 e.NewValue.ToString("0.00");
 
-
         ApplyDockMaterial();
-
 
         // 存起来，下次启动还是这个透明度
         // 读文件期间不回写（isLoadingDockSettings 里挡掉了）
@@ -4976,7 +4231,6 @@ public partial class MainWindow : Window
         ScheduleDockSettingsSave();
 
     }
-
 
     // 模糊滑块：0 - 100
 
@@ -4988,14 +4242,11 @@ public partial class MainWindow : Window
         dockBlurValue =
             e.NewValue;
 
-
         if(DockBlurText != null)
             DockBlurText.Text =
                 ((int)Math.Round(e.NewValue)).ToString();
 
-
         ApplyDockMaterial();
-
 
         // 存起来，下次启动还是这个模糊度
         // 读文件期间不回写（isLoadingDockSettings 里挡掉了）
@@ -5003,7 +4254,6 @@ public partial class MainWindow : Window
         ScheduleDockSettingsSave();
 
     }
-
 
     // ==========================
     // 设置持久化：排队保存
@@ -5019,7 +4269,6 @@ public partial class MainWindow : Window
         if(isLoadingDockSettings)
             return;
 
-
         try
         {
 
@@ -5029,17 +4278,14 @@ public partial class MainWindow : Window
                 dockSettingsSaveTimer =
                     new DispatcherTimer();
 
-
                 dockSettingsSaveTimer.Interval =
                     TimeSpan.FromMilliseconds(
                         DockSettingsSaveDelay);
-
 
                 dockSettingsSaveTimer.Tick +=
                     DockSettingsSaveTimer_Tick;
 
             }
-
 
             dockSettingsSaveTimer.Stop();
 
@@ -5058,7 +4304,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void DockSettingsSaveTimer_Tick(
         object? sender,
         EventArgs e)
@@ -5067,11 +4312,9 @@ public partial class MainWindow : Window
         if(dockSettingsSaveTimer != null)
             dockSettingsSaveTimer.Stop();
 
-
         SaveDockSettings();
 
     }
-
 
     // ==========================
     // 设置持久化：落盘
@@ -5086,13 +4329,11 @@ public partial class MainWindow : Window
     // 设置中心存的其它键原样保留，绝不被这里覆盖掉
     // ==========================
 
-
     private static Dictionary<string,double> ReadDockSettingsRaw()
     {
 
         Dictionary<string,double> data =
             new Dictionary<string,double>();
-
 
         try
         {
@@ -5100,25 +4341,20 @@ public partial class MainWindow : Window
             if(!File.Exists(DockSettingsStorePath))
                 return data;
 
-
             string json =
                 File.ReadAllText(
                     DockSettingsStorePath);
 
-
             if(string.IsNullOrWhiteSpace(json))
                 return data;
-
 
             Dictionary<string,double>? loaded =
                 System.Text.Json.JsonSerializer
                     .Deserialize<Dictionary<string,double>>(
                         json);
 
-
             if(loaded == null)
                 return data;
-
 
             return loaded;
 
@@ -5136,7 +4372,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void SaveDockSettings()
     {
 
@@ -5147,7 +4382,6 @@ public partial class MainWindow : Window
                 Path.GetDirectoryName(
                     DockSettingsStorePath);
 
-
             if(!string.IsNullOrWhiteSpace(dir) &&
                !Directory.Exists(dir))
             {
@@ -5157,10 +4391,8 @@ public partial class MainWindow : Window
 
             }
 
-
             Dictionary<string,double> data =
                 new Dictionary<string,double>();
-
 
             // 【本次改动】先把文件里已有的键读回来
             // 设置中心（托盘菜单）把 locked / wallpaperTint 也写在同一个文件
@@ -5170,14 +4402,11 @@ public partial class MainWindow : Window
             foreach(KeyValuePair<string,double> kv in ReadDockSettingsRaw())
                 data[kv.Key] = kv.Value;
 
-
             data["opacity"] =
                 dockOpacityValue;
 
-
             data["blur"] =
                 dockBlurValue;
-
 
             // 材质预设：0 / 1 / 2
             // 与设置中心写的是同一个键，谁后落盘都是同一个当前值
@@ -5185,12 +4414,10 @@ public partial class MainWindow : Window
             data["materialPreset"] =
                 (double)dockMaterialPreset;
 
-
             string json =
                 System.Text.Json.JsonSerializer
                     .Serialize<Dictionary<string,double>>(
                         data);
-
 
             File.WriteAllText(
                 DockSettingsStorePath,
@@ -5209,7 +4436,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================
     // 设置持久化：读取并应用
     // ==========================
@@ -5224,10 +4450,8 @@ public partial class MainWindow : Window
         double opacity =
             dockOpacityValue;
 
-
         double blur =
             dockBlurValue;
-
 
         // 展板材质：与 Dock 完全独立
         // 键缺失时保持默认 0.8 / 30
@@ -5235,16 +4459,13 @@ public partial class MainWindow : Window
         double launchBoardOpacity =
             launchBoardOpacityValue;
 
-
         double launchBoardBlur =
             launchBoardBlurValue;
-
 
         // 材质预设：默认沿用字段当前值（初始为经典亚克力）
 
         double materialPreset =
             (double)dockMaterialPreset;
-
 
         try
         {
@@ -5256,7 +4477,6 @@ public partial class MainWindow : Window
                     File.ReadAllText(
                         DockSettingsStorePath);
 
-
                 if(!string.IsNullOrWhiteSpace(json))
                 {
 
@@ -5265,12 +4485,10 @@ public partial class MainWindow : Window
                             .Deserialize<Dictionary<string,double>>(
                                 json);
 
-
                     if(data != null)
                     {
 
                         double value;
-
 
                         if(data.TryGetValue(
                             "opacity",
@@ -5282,7 +4500,6 @@ public partial class MainWindow : Window
 
                         }
 
-
                         if(data.TryGetValue(
                             "blur",
                             out value))
@@ -5292,7 +4509,6 @@ public partial class MainWindow : Window
                                 value;
 
                         }
-
 
                         if(data.TryGetValue(
                             "LaunchBoardOpacity",
@@ -5304,7 +4520,6 @@ public partial class MainWindow : Window
 
                         }
 
-
                         if(data.TryGetValue(
                             "LaunchBoardBlur",
                             out value))
@@ -5314,7 +4529,6 @@ public partial class MainWindow : Window
                                 value;
 
                         }
-
 
                         // 材质预设：0 / 1 / 2
                         // 旧存档没有这个键时保持默认经典亚克力
@@ -5349,7 +4563,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 先恢复预设，再刷材质：
         // ApplyDockMaterial 会按当前预设计算每一层
         // 启动阶段直接落到目标值，不做动画
@@ -5358,11 +4571,9 @@ public partial class MainWindow : Window
             NormalizeMaterialPreset(
                 materialPreset);
 
-
         ApplyDockSettings(
             opacity,
             blur);
-
 
         // 经典亚克力再复用一次 AcrylicHelper
         // 极简 / 高光不调用 = 关闭系统背板
@@ -5377,7 +4588,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 展板材质单独应用一次
         // 与 Dock 的两个滑块互不影响，重启后照样生效
 
@@ -5386,7 +4596,6 @@ public partial class MainWindow : Window
             launchBoardBlur);
 
     }
-
 
     private void ApplyDockSettings(
         double opacity,
@@ -5410,7 +4619,6 @@ public partial class MainWindow : Window
                     : 1.0,
                     1.0);
 
-
             blur =
                 ClampDockSetting(
                     blur,
@@ -5422,22 +4630,18 @@ public partial class MainWindow : Window
                     : 100.0,
                     0.0);
 
-
             // 灌进滑块期间不许回写文件
 
             isLoadingDockSettings =
                 true;
 
-
             if(DockOpacitySlider != null)
                 DockOpacitySlider.Value =
                     opacity;
 
-
             if(DockBlurSlider != null)
                 DockBlurSlider.Value =
                     blur;
-
 
             // 值一模一样时 ValueChanged 不会触发
             // 所以字段和旁边的数字标签再兜一次底
@@ -5445,20 +4649,16 @@ public partial class MainWindow : Window
             dockOpacityValue =
                 opacity;
 
-
             dockBlurValue =
                 blur;
-
 
             if(DockOpacityText != null)
                 DockOpacityText.Text =
                     opacity.ToString("0.00");
 
-
             if(DockBlurText != null)
                 DockBlurText.Text =
                     ((int)Math.Round(blur)).ToString();
-
 
             // 真正把材质刷一遍
             // 只改渲染层不透明度，不动布局与动画
@@ -5485,7 +4685,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 手改过的配置文件可能塞进来 NaN / 1000 之类
     // 一律夹回合法区间，不给界面留坑
 
@@ -5500,23 +4699,18 @@ public partial class MainWindow : Window
            double.IsInfinity(value))
             return fallback;
 
-
         if(max < min)
             return fallback;
-
 
         if(value < min)
             return min;
 
-
         if(value > max)
             return max;
-
 
         return value;
 
     }
-
 
     // ==========================
     // Dock 材质设置：壁纸取色
@@ -5532,28 +4726,22 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         if(isDockTinted)
         {
 
             isDockTinted = false;
 
-
             if(WallpaperTintText != null)
                 WallpaperTintText.Text = "壁纸取色";
 
-
             ApplyDockMaterial();
-
 
             return;
 
         }
 
-
         Color? color =
             TryReadWallpaperTintColor();
-
 
         if(color == null)
         {
@@ -5561,27 +4749,21 @@ public partial class MainWindow : Window
             if(WallpaperTintText != null)
                 WallpaperTintText.Text = "取色失败";
 
-
             return;
 
         }
 
-
         isDockTinted = true;
-
 
         if(DockGlassTintBrush != null)
             DockGlassTintBrush.Color = color.Value;
 
-
         if(WallpaperTintText != null)
             WallpaperTintText.Text = "已跟随壁纸";
-
 
         ApplyDockMaterial();
 
     }
-
 
     private void WallpaperTintButton_MouseEnter(
         object sender,
@@ -5592,7 +4774,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void WallpaperTintButton_MouseLeave(
         object sender,
         MouseEventArgs e)
@@ -5601,7 +4782,6 @@ public partial class MainWindow : Window
         AnimateTintButtonScale(1.0);
 
     }
-
 
     // 取色按钮缩放
 
@@ -5612,10 +4792,8 @@ public partial class MainWindow : Window
         if(WallpaperTintButtonScale == null)
             return;
 
-
         CubicEase ease =
             new CubicEase { EasingMode = EasingMode.EaseOut };
-
 
         WallpaperTintButtonScale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
@@ -5637,7 +4815,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================
     // Dock 材质设置：壁纸颜色提取
     // ==========================
@@ -5658,7 +4835,6 @@ public partial class MainWindow : Window
             string? wallpaperPath =
                 null;
 
-
             using(Microsoft.Win32.RegistryKey? key =
                 Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
                     @"Control Panel\Desktop"))
@@ -5669,7 +4845,6 @@ public partial class MainWindow : Window
                         key.GetValue("Wallpaper") as string;
 
             }
-
 
             if(!string.IsNullOrEmpty(wallpaperPath) &&
                File.Exists(wallpaperPath))
@@ -5692,7 +4867,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 2) 纯色桌面
 
         try
@@ -5706,27 +4880,21 @@ public partial class MainWindow : Window
                 if(key == null)
                     return null;
 
-
                 string? solid =
                     key.GetValue("Background") as string;
-
 
                 if(string.IsNullOrEmpty(solid))
                     return null;
 
-
                 string[] parts =
                     solid.Split(' ');
-
 
                 if(parts.Length < 3)
                     return null;
 
-
                 byte r;
                 byte g;
                 byte b;
-
 
                 if(byte.TryParse(parts[0], out r) &&
                    byte.TryParse(parts[1], out g) &&
@@ -5749,11 +4917,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return null;
 
     }
-
 
     // 缩略采样 + 分桶统计
     // 跳过太暗、太亮和接近灰色的像素
@@ -5765,12 +4931,10 @@ public partial class MainWindow : Window
 
         const int SampleSize = 64;
 
-
         int[] count = new int[64];
         int[] sumR = new int[64];
         int[] sumG = new int[64];
         int[] sumB = new int[64];
-
 
         using(System.Drawing.Bitmap small =
             new System.Drawing.Bitmap(
@@ -5788,17 +4952,14 @@ public partial class MainWindow : Window
                     System.Drawing.Color c =
                         small.GetPixel(x, y);
 
-
                     // 太暗或太亮
 
                     int luma =
                         (c.R * 299 + c.G * 587 + c.B * 114) / 1000;
 
-
                     if(luma < 24 ||
                        luma > 238)
                         continue;
-
 
                     // 接近灰色
 
@@ -5808,10 +4969,8 @@ public partial class MainWindow : Window
                     int min =
                         Math.Min(c.R, Math.Min(c.G, c.B));
 
-
                     if(max - min < 14)
                         continue;
-
 
                     // 每通道 2 bit，共 64 个桶
 
@@ -5819,7 +4978,6 @@ public partial class MainWindow : Window
                         ((c.R >> 6) << 4) |
                         ((c.G >> 6) << 2) |
                         (c.B >> 6);
-
 
                     count[index]++;
 
@@ -5833,10 +4991,8 @@ public partial class MainWindow : Window
 
         }
 
-
         int bestIndex = -1;
         int bestCount = 0;
-
 
         for(int i = 0; i < count.Length; i++)
         {
@@ -5852,12 +5008,10 @@ public partial class MainWindow : Window
 
         }
 
-
         // 一个有效像素都没有：退回中性灰
 
         if(bestIndex < 0)
             return System.Drawing.Color.FromArgb(96, 96, 96);
-
 
         return System.Drawing.Color.FromArgb(
             sumR[bestIndex] / bestCount,
@@ -5865,7 +5019,6 @@ public partial class MainWindow : Window
             sumB[bestIndex] / bestCount);
 
     }
-
 
     // 取到的颜色直接当玻璃色调会太艳 / 太暗
     // 先往白色方向兑一点，做成“牛奶玻璃”的色调
@@ -5879,13 +5032,11 @@ public partial class MainWindow : Window
         double mix =
             0.40;
 
-
         try
         {
 
             WallpaperAnalyzer analyzer =
                 new WallpaperAnalyzer();
-
 
             if(analyzer.IsDarkBackground())
                 mix = 0.24;
@@ -5896,7 +5047,6 @@ public partial class MainWindow : Window
 
         }
 
-
         byte r =
             (byte)Math.Round(color.R * (1 - mix) + 255 * mix);
 
@@ -5905,7 +5055,6 @@ public partial class MainWindow : Window
 
         byte b =
             (byte)Math.Round(color.B * (1 - mix) + 255 * mix);
-
 
         return Color.FromRgb(r, g, b);
 
@@ -5920,7 +5069,6 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         // 刚刚发生的是拖动
         // 本次松手不切换展板
 
@@ -5929,11 +5077,9 @@ public partial class MainWindow : Window
 
             dockDragSuppressClick = false;
 
-
             return;
 
         }
-
 
         // 收起状态没有按钮
         // 这里再兜底一次
@@ -5941,7 +5087,6 @@ public partial class MainWindow : Window
         if(isCollapsed ||
            isCollapseAnimating)
             return;
-
 
         if(isLaunchBoardOpen)
             CloseLaunchBoard(
@@ -5951,7 +5096,6 @@ public partial class MainWindow : Window
             OpenLaunchBoard();
 
     }
-
 
     // ==========================
     // 点击空白处关闭展板：读取最新配置
@@ -5965,16 +5109,13 @@ public partial class MainWindow : Window
         const bool defaultValue =
             true;
 
-
         try
         {
 
             Dictionary<string,double> data =
                 ReadDockSettingsRaw();
 
-
             double value;
-
 
             if(data.TryGetValue(
                 "closeBoardOnOutsideClick",
@@ -5996,11 +5137,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return defaultValue;
 
     }
-
 
     // ==========================
     // 点击外部关闭（本次新增）
@@ -6021,7 +5160,6 @@ public partial class MainWindow : Window
         if(!IsCloseBoardOnOutsideClickEnabled())
             return;
 
-
         // ==========================
         // 右键拦截（本次修复，第一道闸）
         // 右键绝对不算"点展板外面"
@@ -6034,7 +5172,6 @@ public partial class MainWindow : Window
            e.ChangedButton == MouseButton.Middle)
             return;
 
-
         // ==========================
         // "移除"确认框正在弹（本次修复，第二道闸）
         // 弹框期间窗口是失焦状态
@@ -6044,20 +5181,17 @@ public partial class MainWindow : Window
         if(isRightClickMenuOpen)
             return;
 
-
         // 展板没打开：什么都不做
         // （点哪儿都没反应，也不会报错）
 
         if(!isLaunchBoardOpen)
             return;
 
-
         // 九点阵悬停会放大到 1.08
         // 边缘多出来的那几像素也要算“点在按钮上”
         // 否则点按钮边缘会被当成点空白：先关板，松手又被按钮重新打开
 
         const double launchButtonHitTolerance = 6;
-
 
         // 判断必须用鼠标在 RootGrid 里的真实坐标
         // e.OriginalSource 不可靠：展板的玻璃层是 IsHitTestVisible=False，
@@ -6066,7 +5200,6 @@ public partial class MainWindow : Window
         Point inRoot =
             Mouse.GetPosition(
                 RootGrid);
-
 
         // 1. 点在展板边界内部 → 立刻 return
         //    展板自己的拖动 / 翻页 / 图标交互照旧
@@ -6077,7 +5210,6 @@ public partial class MainWindow : Window
             0))
             return;
 
-
         // 2. 点在九点阵按钮上 → 立刻 return
         //    交给它原本的 MouseLeftButtonUp 逻辑自己开关展板
 
@@ -6086,7 +5218,6 @@ public partial class MainWindow : Window
             LaunchButton,
             launchButtonHitTolerance))
             return;
-
 
         // 3. 点在 Dock 上 → 立刻 return
         //    Dock 里全是原有交互（图标点击 / 齿轮 / 收起箭头 / 按住拖动窗口）
@@ -6098,19 +5229,16 @@ public partial class MainWindow : Window
             DockDropTolerance))
             return;
 
-
         // 4. 确认是展板外的空白处 → 才关
         //    immediate = false：沿用原来的淡出 + 缩回动画
 
         CloseLaunchBoard(
             false);
 
-
         // 注意：这里不设置 e.Handled
         // 不拦事件，Dock 的拖动 / 图标点击照常收到
 
     }
-
 
     // ==========================
     // 点击外部关闭（第二个监听）
@@ -6142,13 +5270,11 @@ public partial class MainWindow : Window
         if(!IsCloseBoardOnOutsideClickEnabled())
             return;
 
-
         // 1. 正在退出软件：什么都不做
         //    退出流程有自己的节奏，不在这里插一脚
 
         if(isExiting)
             return;
-
 
         // ---------------------------------------------
         // 【本次修复，第三道闸】右键菜单 / "移除"确认框正在弹
@@ -6161,14 +5287,12 @@ public partial class MainWindow : Window
         if(isRightClickMenuOpen)
             return;
 
-
         // 2. 展板没打开：什么都不做
         //    点托盘图标 / 点 Dock 里的收缩箭头 / 切到别的程序
         //    走到这里就返回了，不会报错，也不会有任何副作用
 
         if(!isLaunchBoardOpen)
             return;
-
 
         // 3. 收起 / 收起动画期间：什么都不做
         //    收起箭头的路已经由 SetCollapsed 立即收起展板了
@@ -6178,7 +5302,6 @@ public partial class MainWindow : Window
            isCollapseAnimating)
             return;
 
-
         // 4. 手势进行中：什么都不做
         //    按住拖动 Dock、或 Dock ↔ 展板内部拖拽图标时
         //    窗口本来就在自己收尾，让路给原有逻辑
@@ -6187,7 +5310,6 @@ public partial class MainWindow : Window
            isDragging ||
            appDragActive)
             return;
-
 
         // ---------------------------------------------
         // 【本次修复，第四道闸】鼠标坐标判断
@@ -6202,7 +5324,6 @@ public partial class MainWindow : Window
         if(IsCursorInsideWindowRect())
             return;
 
-
         // 5. 确认是"跑去点窗口外面了" → 才关
         //    immediate = false：沿用原有的淡出 + 缩回动画
 
@@ -6210,7 +5331,6 @@ public partial class MainWindow : Window
             false);
 
     }
-
 
     // ==========================
     // 鼠标坐标判断（本次修复新增）
@@ -6232,16 +5352,13 @@ public partial class MainWindow : Window
             Mouse.GetPosition(
                 this);
 
-
         if(double.IsNaN(cursor.X) ||
            double.IsNaN(cursor.Y))
             return true;
 
-
         if(ActualWidth <= 0 ||
            ActualHeight <= 0)
             return true;
-
 
         return cursor.X >= 0 &&
                cursor.Y >= 0 &&
@@ -6249,7 +5366,6 @@ public partial class MainWindow : Window
                cursor.Y <= ActualHeight;
 
     }
-
 
     // ==========================
     // 启动板：打开 / 关闭
@@ -6259,7 +5375,6 @@ public partial class MainWindow : Window
     // Dock 在桌面上的位置不会变
     // ==========================
 
-
     private void OpenLaunchBoard()
     {
 
@@ -6268,13 +5383,10 @@ public partial class MainWindow : Window
         if(isDockSettingsOpen)
             CloseDockSettingsPanel(false);
 
-
         if(isLaunchBoardOpen)
             return;
 
-
         isLaunchBoardOpen = true;
-
 
         // Dock 与展板同时存在
         // 展板只是浮在 Dock 上方的收纳盒
@@ -6282,14 +5394,12 @@ public partial class MainWindow : Window
 
         ShowDock();
 
-
         // 1. 算尺寸：目标 900 x 650
         //    屏幕放不下就按工作区比例缩
 
         CalculateLaunchBoardSize(
             out launchBoardWidth,
             out launchBoardHeight);
-
 
         // 2. 记下打开前的窗口高度
         //    关闭展板时按此还原
@@ -6301,7 +5411,6 @@ public partial class MainWindow : Window
             launchBoardBaseHeight =
                 CaptureWindowHeight();
 
-
         // 3. 窗口一次性加高加宽
         //    动画期间窗口不再变化，避免逐帧闪烁
         //    多出来的是透明区域，肉眼看不到窗口变大
@@ -6310,19 +5419,16 @@ public partial class MainWindow : Window
             launchBoardWidth,
             launchBoardHeight);
 
-
         // 4. 先把上一轮的实时值读出来
         //    中途反向（收起没跑完又点了一次）要接着当前位置走，不能跳
         //    必须在 Stop 之前读：Stop 之后属性就回到基值了
 
         CaptureLaunchBoardTransitionValues();
 
-
         // 5. 停掉上一轮残留动画
         //    否则两条动画会抢同一个属性
 
         StopLaunchBoardStoryboard();
-
 
         // 6. 基值先落到最终尺寸
         //    动画结束（HoldEnd）后就停在这里
@@ -6333,18 +5439,14 @@ public partial class MainWindow : Window
         LaunchBoard.Width =
             launchBoardWidth;
 
-
         LaunchBoard.Height =
             launchBoardHeight;
-
 
         LaunchBoard.Opacity =
             launchBoardFromBoardOpacity;
 
-
         LaunchBoard.Visibility =
             Visibility.Visible;
-
 
         // 窗口矩形与展板的基值、可见性都写完了
         // 立刻把布局跑一遍
@@ -6354,18 +5456,15 @@ public partial class MainWindow : Window
 
         RootGrid.UpdateLayout();
 
-
         // 每次打开都从第一页开始
         // 免得上次滚到一半的偏移留着
 
         BoardScroll.ScrollToTop();
 
-
         // 布局跑完，ScrollViewer 的视口有值了
         // 这时算前两页的容量最准
 
         UpdateBoardPaging();
-
 
         // 7. 转场锚点：
         //    RenderTransformOrigin = (0.21, 1)：九点阵那一列 + 展板下边缘
@@ -6376,7 +5475,6 @@ public partial class MainWindow : Window
 
         UpdateLaunchBoardTransitionAnchor();
 
-
         // 8. 摆好本次转场的起点（= 每条动画 0s 关键帧的值，同时也是基值）
         //    全新打开：九点阵上那个小点（0.1 / 0.01）
         //    中途反向：从当前实时值接着走
@@ -6384,7 +5482,6 @@ public partial class MainWindow : Window
 
         PrepareLaunchBoardTransitionBases(
             true);
-
 
         // 9. 从九点阵"挤出"：一条 Storyboard 同时驱动四条关键帧动画
         //    ① 容器 Opacity：0 → 1（0 → 0.25s，第一帧就能看见那个小点）
@@ -6400,7 +5497,6 @@ public partial class MainWindow : Window
             BuildLaunchBoardStoryboard(
                 true);
 
-
         // 转场即将开始：标记"正在跑"
         // 中途再点一次九点阵时，那边就能识别出这是"中途反向"
         // （全新打开时这个标记是 false，起点才会落在九点阵那根细线上）
@@ -6408,13 +5504,11 @@ public partial class MainWindow : Window
         isLaunchBoardTransitionRunning =
             true;
 
-
         // 展开播完：基值归位成"完整展板" + 清标记
         // 中途被收起打断时 Stop() 不会触发 Completed，那一轮由收起那边收尾
 
         launchBoardStoryboard.Completed +=
             LaunchBoardOpen_Completed;
-
 
         // Begin(this, true)：
         //   this → 指定宿主对象（窗口），Storyboard 才拿得到名域
@@ -6426,7 +5520,6 @@ public partial class MainWindow : Window
             true);
 
     }
-
 
     // 展开动画播完：基值归位成"完整展板" + 清掉"正在跑"的标记
     // 只摆基值，不动可见性 / 尺寸（展板本来就该这么待着）
@@ -6442,16 +5535,13 @@ public partial class MainWindow : Window
         if(!isLaunchBoardOpen)
             return;
 
-
         ResetLaunchBoardTransitionBasesToEndState(
             true);
-
 
         isLaunchBoardTransitionRunning =
             false;
 
     }
-
 
     // ==========================
     // 展板缩放动画的锚点（WPF 原生关键帧用）
@@ -6480,16 +5570,13 @@ public partial class MainWindow : Window
                BoardScale == null)
                 return;
 
-
             // 1) 缩放中心归零
             //    缩放中心完全交给 RenderTransformOrigin（九点阵那一列）
             //    这里一旦非 0，就会把锚点从 RenderTransformOrigin 抢走
 
             BoardScale.CenterX = 0;
 
-
             BoardScale.CenterY = 0;
-
 
             // 2) 现场量一遍液滴比例 = 10px / 展板实际尺寸（只用于兜底与调试输出）
             //    用 ActualWidth / ActualHeight：真实布局尺寸，
@@ -6500,22 +5587,18 @@ public partial class MainWindow : Window
                 ? LaunchBoard.ActualWidth
                 : launchBoardWidth;
 
-
             double realHeight =
                 LaunchBoard.ActualHeight > 0
                 ? LaunchBoard.ActualHeight
                 : launchBoardHeight;
 
-
             if(realWidth > 0)
                 launchBoardDropletScaleX =
                     LaunchBoardDropletSize / realWidth;
 
-
             if(realHeight > 0)
                 launchBoardDropletScaleY =
                     LaunchBoardDropletSize / realHeight;
-
 
             // 兜底：量出来不是正常数字就退回写死的比例
 
@@ -6525,13 +5608,11 @@ public partial class MainWindow : Window
                 launchBoardDropletScaleX =
                     LaunchBoardDropletScaleFallbackX;
 
-
             if(double.IsNaN(launchBoardDropletScaleY) ||
                launchBoardDropletScaleY <= 0 ||
                double.IsInfinity(launchBoardDropletScaleY))
                 launchBoardDropletScaleY =
                     LaunchBoardDropletScaleFallbackY;
-
 
             // 3) 九点阵相对"展板中心"的偏移
             //    量不到就返回 null，字段保持原值（不会写进错值）
@@ -6539,11 +5620,9 @@ public partial class MainWindow : Window
             Point? measured =
                 CalculateLaunchBoardTransitionOffset();
 
-
             if(measured.HasValue)
                 launchBoardTransitionOffset =
                     measured.Value;
-
 
             // 兜底：偏移不是正常数字就退回写死的常数
 
@@ -6556,7 +5635,6 @@ public partial class MainWindow : Window
                         LaunchBoardTranslateFallbackX,
                         LaunchBoardTranslateFallbackY);
 
-
             // 4) 锚点 X = 九点阵中心在展板宽度上的比例
             //    推导：偏移量 = 九点阵中心 - 展板中心，而展板中心本身在 0.5 处，
             //          所以 比例 = 0.5 + 偏移X / 展板宽度
@@ -6566,14 +5644,12 @@ public partial class MainWindow : Window
             double originX =
                 LaunchBoardOriginFixedX;
 
-
             if(measured.HasValue &&
                realWidth > 0)
             {
                 double candidate =
                     0.5 +
                     launchBoardTransitionOffset.X / realWidth;
-
 
                 if(!double.IsNaN(candidate) &&
                    !double.IsInfinity(candidate) &&
@@ -6582,14 +5658,12 @@ public partial class MainWindow : Window
                     originX = candidate;
             }
 
-
             // 5) 写锚点：X = 九点阵那一列，Y = 展板下边缘
 
             LaunchBoard.RenderTransformOrigin =
                 new Point(
                     originX,
                     LaunchBoardOriginFixedY);
-
 
             // 6) 打印现场量到的真实值
             //    想手工微调就把这里打印的 X 填进 LaunchBoardOriginFixedX（Y 固定 1）
@@ -6618,7 +5692,6 @@ public partial class MainWindow : Window
         }
     }
 
-
     // ==========================
     // 计算"九点阵中心 - 展板中心"（两个点都换算到 RootGrid 坐标系）
     //   展板：LayoutInformation.GetLayoutSlot → 布局槽
@@ -6640,24 +5713,20 @@ public partial class MainWindow : Window
                RootGrid == null)
                 return null;
 
-
             // 展板的布局槽（RootGrid 坐标系）
 
             Rect boardSlot =
                 System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(
                     LaunchBoard);
 
-
             if(boardSlot.Width <= 0 ||
                boardSlot.Height <= 0)
                 return null;
-
 
             Point boardCenter =
                 new Point(
                     boardSlot.X + boardSlot.Width / 2,
                     boardSlot.Y + boardSlot.Height / 2);
-
 
             // 九点阵的矩形（同样在 RootGrid 坐标系）
 
@@ -6665,24 +5734,19 @@ public partial class MainWindow : Window
                 GetElementRectInRoot(
                     LaunchButton);
 
-
             if(buttonRect.IsEmpty)
                 return null;
-
 
             Point buttonCenter =
                 new Point(
                     buttonRect.X + buttonRect.Width / 2,
                     buttonRect.Y + buttonRect.Height / 2);
 
-
             double offsetX =
                 buttonCenter.X - boardCenter.X;
 
-
             double offsetY =
                 buttonCenter.Y - boardCenter.Y;
-
 
             if(double.IsNaN(offsetX) ||
                double.IsNaN(offsetY) ||
@@ -6690,11 +5754,9 @@ public partial class MainWindow : Window
                double.IsInfinity(offsetY))
                 return null;
 
-
             if(Math.Abs(offsetX) > 4000 ||
                Math.Abs(offsetY) > 4000)
                 return null;
-
 
             return new Point(
                 offsetX,
@@ -6710,13 +5772,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
-
 
     // 关闭展板
     // immediate = true 时不走动画直接还原
@@ -6729,15 +5789,14 @@ public partial class MainWindow : Window
         if(!isLaunchBoardOpen)
             return;
 
-
-        // 展板关掉了：批量模式也一起退出
+        // 展板关掉了：批量模式与搜索词一起重置
         // 下次打开回到普通模式，点图标依然是启动应用
 
         SetBoardBatchMode(false);
 
+        ResetBoardSearch();
 
         isLaunchBoardOpen = false;
-
 
         // 1. 先把当前实时值读出来
         //    打开动画可能还在跑，中途反向要接着当前位置走，不能跳
@@ -6745,11 +5804,9 @@ public partial class MainWindow : Window
 
         CaptureLaunchBoardTransitionValues();
 
-
         // 2. 停掉正在跑的展开动画
 
         StopLaunchBoardStoryboard();
-
 
         if(!immediate)
         {
@@ -6769,21 +5826,17 @@ public partial class MainWindow : Window
 
             UpdateLaunchBoardTransitionAnchor();
 
-
             // 起点写成基值：基值 = From，Stop 之后画面还是起点
 
             PrepareLaunchBoardTransitionBases(
                 false);
 
-
             launchBoardStoryboard =
                 BuildLaunchBoardStoryboard(
                     false);
 
-
             launchBoardStoryboard.Completed +=
                 LaunchBoardClose_Completed;
-
 
             // 收起转场开始：标记"正在跑"
             // 收了一半又点九点阵时，打开那边才知道要"接着当前位置反向"，
@@ -6792,18 +5845,15 @@ public partial class MainWindow : Window
             isLaunchBoardTransitionRunning =
                 true;
 
-
             // 同上：必须带宿主对象起动画
 
             launchBoardStoryboard.Begin(
                 this,
                 true);
 
-
             return;
 
         }
-
 
         // 立即收起：收起 Dock 时必须走这一条
         // 否则窗口高度会被记错
@@ -6814,27 +5864,21 @@ public partial class MainWindow : Window
         ResetLaunchBoardTransitionBasesToEndState(
             false);
 
-
         isLaunchBoardTransitionRunning =
             false;
-
 
         LaunchBoard.Visibility =
             Visibility.Collapsed;
 
-
         LaunchBoard.Width =
             launchBoardWidth;
-
 
         LaunchBoard.Height =
             launchBoardHeight;
 
-
         RestoreWindowHeightAfterLaunchBoard();
 
     }
-
 
     // 收起动画播完：隐藏展板并还原窗口
 
@@ -6849,7 +5893,6 @@ public partial class MainWindow : Window
         if(isLaunchBoardOpen)
             return;
 
-
         // 变换 / 透明度基值一次归位（缩放 1 / 平移 0 / 隐藏）
         // 动画的 HoldEnd 还压在上面，这里先把基值摆好
         // 下次打开 Stop 掉动画时，基值就是"完整展板"，不会闪
@@ -6857,29 +5900,23 @@ public partial class MainWindow : Window
         ResetLaunchBoardTransitionBasesToEndState(
             false);
 
-
         // 转场结束了，下次打开算"全新打开"
 
         isLaunchBoardTransitionRunning =
             false;
 
-
         LaunchBoard.Visibility =
             Visibility.Collapsed;
-
 
         LaunchBoard.Width =
             launchBoardWidth;
 
-
         LaunchBoard.Height =
             launchBoardHeight;
-
 
         RestoreWindowHeightAfterLaunchBoard();
 
     }
-
 
     // 关掉展板后还原窗口
     // 宽度回收成 Dock 需要的宽度
@@ -6891,24 +5928,20 @@ public partial class MainWindow : Window
         double dockWidth =
             DockBody.Width;
 
-
         if(double.IsNaN(dockWidth) ||
            dockWidth <= 0)
             dockWidth =
                 dockWidthTarget;
-
 
         double targetHeight =
             launchBoardBaseHeight > 0
             ? launchBoardBaseHeight
             : dockBodyHeight;
 
-
         if(double.IsNaN(targetHeight) ||
            targetHeight <= 0)
             targetHeight =
                 DockExpandedHeight;
-
 
         // 宽度与高度一次性写完
         // 先改宽度再改高度 = 两次窗口矩形变化
@@ -6919,19 +5952,16 @@ public partial class MainWindow : Window
             dockWidth,
             targetHeight);
 
-
         // 窗口矩形刚写完，立刻把布局跑一遍
         // 这一帧就是"新窗口 + Dock 就位"的完整画面
         // 不会先闪一帧旧的
 
         RootGrid.UpdateLayout();
 
-
         launchBoardBaseHeight =
             0;
 
     }
-
 
     // ==========================
     // 展板尺寸：目标 900 x 650
@@ -6946,10 +5976,8 @@ public partial class MainWindow : Window
         double workWidth =
             SystemParameters.WorkArea.Width;
 
-
         double workHeight =
             SystemParameters.WorkArea.Height;
-
 
         // 回弹过冲与上下留白之后剩下的空间
 
@@ -6957,13 +5985,11 @@ public partial class MainWindow : Window
             workWidth -
             LaunchBoardSpringRoom * 2;
 
-
         double maxHeight =
             workHeight -
             LaunchBoardBottomMargin -
             LaunchBoardTopSpace -
             LaunchBoardSpringRoom;
-
 
         // Dock 被拖高时，窗口上沿可能顶到屏幕
         // 这里按“底边到屏幕上沿”的真实空间再收一次
@@ -6973,7 +5999,6 @@ public partial class MainWindow : Window
         double windowTop;
         double windowWidth;
         double windowHeight;
-
 
         if(TryGetWindowBounds(
             out windowLeft,
@@ -6989,20 +6014,16 @@ public partial class MainWindow : Window
                 LaunchBoardTopSpace -
                 LaunchBoardSpringRoom;
 
-
             if(spaceAbove < maxHeight)
                 maxHeight = spaceAbove;
 
         }
 
-
         if(maxWidth < 320)
             maxWidth = 320;
 
-
         if(maxHeight < 220)
             maxHeight = 220;
-
 
         // 放得下就用 900 x 650；
         // 放不下就取宽 / 高两个方向里更严格的比例，整体等比缩小。
@@ -7010,7 +6031,6 @@ public partial class MainWindow : Window
         // 就和展板 UniformToFill 裁掉的区域对不上，边上会拖不到。
 
         double fitScale = 1.0;
-
 
         if(LaunchBoardDesiredWidth > maxWidth)
         {
@@ -7022,7 +6042,6 @@ public partial class MainWindow : Window
 
         }
 
-
         if(LaunchBoardDesiredHeight > maxHeight)
         {
 
@@ -7033,16 +6052,13 @@ public partial class MainWindow : Window
 
         }
 
-
         width =
             LaunchBoardDesiredWidth * fitScale;
-
 
         height =
             LaunchBoardDesiredHeight * fitScale;
 
     }
-
 
     // ==========================
     // 展板打开时的窗口矩形
@@ -7061,7 +6077,6 @@ public partial class MainWindow : Window
         double width;
         double height;
 
-
         if(!TryGetWindowBounds(
             out left,
             out top,
@@ -7069,26 +6084,21 @@ public partial class MainWindow : Window
             out height))
             return;
 
-
         double targetHeight =
             LaunchBoardBottomMargin +
             boardHeight +
             LaunchBoardTopSpace +
             LaunchBoardSpringRoom;
 
-
         double targetWidth =
             width;
-
 
         double boardWindowWidth =
             boardWidth +
             LaunchBoardSpringRoom * 2;
 
-
         if(targetWidth < boardWindowWidth)
             targetWidth = boardWindowWidth;
-
 
         // 底边固定，反推新的顶边
 
@@ -7097,26 +6107,21 @@ public partial class MainWindow : Window
             height -
             targetHeight;
 
-
         // 中心固定，左右平摊
 
         double center =
             left +
             width / 2;
 
-
         double newLeft =
             center -
             targetWidth / 2;
 
-
         double newWidth =
             targetWidth;
 
-
         double newHeight =
             targetHeight;
-
 
         SnapToPixelGrid(
             ref newLeft,
@@ -7124,13 +6129,11 @@ public partial class MainWindow : Window
             ref newWidth,
             ref newHeight);
 
-
         if(Math.Abs(left - newLeft) < 0.5 &&
            Math.Abs(top - newTop) < 0.5 &&
            Math.Abs(width - newWidth) < 0.5 &&
            Math.Abs(height - newHeight) < 0.5)
             return;
-
 
         ApplyWindowBounds(
             newLeft,
@@ -7139,7 +6142,6 @@ public partial class MainWindow : Window
             newHeight);
 
     }
-
 
     // ==========================
     // 展板开 / 关动画：一条 Storyboard（从九点阵那一点"原地挤出"）
@@ -7162,7 +6164,6 @@ public partial class MainWindow : Window
 
         Storyboard storyboard =
             new Storyboard();
-
 
         // 打开：整块容器从九点阵那个小点挤出、鼓开（位置一帧都不动）
         // 收起：完全反向（先收窄成柱 → 再缩回小点 → 最后淡出）
@@ -7196,22 +6197,18 @@ public partial class MainWindow : Window
                 LaunchBoardTransitionDuration *
                 LaunchBoardColumnRatio);
 
-
         TimeSpan totalTime =
             TimeSpan.FromMilliseconds(
                 LaunchBoardTransitionDuration);
-
 
         TimeSpan shrinkTime =
             totalTime -
             columnTime;
 
-
         TimeSpan midTime =
             opening
             ? columnTime
             : shrinkTime;
-
 
         // 内容层（图标 / 文字）的关键帧时刻
         //   打开：0.3s → 0.5s 淡入（展板够宽了才显示图标，避免被挤扁）
@@ -7225,7 +6222,6 @@ public partial class MainWindow : Window
             : TimeSpan.FromMilliseconds(
                 LaunchBoardTransitionDuration *
                 LaunchBoardContentFadeOutRatio);
-
 
         // ==========================
         // 关键帧的起点 / 终点
@@ -7241,34 +6237,27 @@ public partial class MainWindow : Window
         double fromScaleX =
             launchBoardFromScaleX;
 
-
         double fromScaleY =
             launchBoardFromScaleY;
-
 
         double fromBoardOpacity =
             launchBoardFromBoardOpacity;
 
-
         double fromContentOpacity =
             launchBoardFromContentOpacity;
-
 
         double endScaleX =
         opening
         ? 1
         : LaunchBoardExtrudeStartScaleX;
 
-
         double endScaleY =
         opening
         ? 1
         : LaunchBoardExtrudeStartScaleY;
 
-
         double endBoardOpacity =
         opening ? 1 : 0;
-
 
         double endContentOpacity =
         opening ? 1 : 0;
@@ -7291,7 +6280,6 @@ public partial class MainWindow : Window
                 totalTime,
                 endScaleY,
                 false));
-
 
         // ==========================
         // ② 横向缩放 ScaleX：鼓开 / 收窄（这一段带弹簧回弹）
@@ -7330,7 +6318,6 @@ public partial class MainWindow : Window
                 endBoardOpacity,
                 false));
 
-
         // ==========================
         // ④ 内容层（图标 / 文字）透明度
         //   打开：0.3s → 0.5s 淡入（展板够宽了才显示图标，避免被挤扁）
@@ -7349,11 +6336,9 @@ public partial class MainWindow : Window
                 endContentOpacity,
                 false));
 
-
         return storyboard;
 
     }
-
 
     // ==========================
     // 一条"三关键帧"动画：0s 起点 → midTime 中间值 → endTime 终点
@@ -7388,7 +6373,6 @@ public partial class MainWindow : Window
         DoubleAnimationUsingKeyFrames animation =
             new DoubleAnimationUsingKeyFrames();
 
-
         // 最后一段（midTime → endTime）的缓动函数
         //   第一段（0 → midTime）永远是 CubicEase(EaseOut)，写在下面两个关键帧里
         //   竖向 ScaleY 一律不开弹簧：它会缩到 0.01，
@@ -7401,7 +6385,6 @@ public partial class MainWindow : Window
             EasingMode.EaseOut)
         : CreateCubicEase(
             EasingMode.EaseOut);
-
 
         // 三段关键帧
         //   0   → mid ：拉长（ScaleY） / 收窄（ScaleX） / 保持（另外几个）
@@ -7420,7 +6403,6 @@ public partial class MainWindow : Window
 
             });
 
-
         animation.KeyFrames.Add(
             new EasingDoubleKeyFrame(
                 midValue,
@@ -7434,7 +6416,6 @@ public partial class MainWindow : Window
 
             });
 
-
         animation.KeyFrames.Add(
             new EasingDoubleKeyFrame(
                 endValue,
@@ -7447,12 +6428,10 @@ public partial class MainWindow : Window
 
             });
 
-
         // 动画跑完保持终点值，交给 LaunchBoardOpen / Close_Completed 收尾
 
         animation.FillBehavior =
             FillBehavior.HoldEnd;
-
 
         // 目标 = 展板容器 / 内容层（都是 FrameworkElement）
         // 属性路径穿过 RenderTransform 落到 TransformGroup 的第 n 个子变换
@@ -7462,17 +6441,14 @@ public partial class MainWindow : Window
             animation,
             target);
 
-
         Storyboard.SetTargetProperty(
             animation,
             new PropertyPath(
                 targetPath));
 
-
         return animation;
 
     }
-
 
     // 单条尺寸动画（旧版“长条长大板”用）
     // 现在打开 / 收起改成了 WPF 原生关键帧（缩放 + 平移 + 淡入淡出）
@@ -7493,47 +6469,38 @@ public partial class MainWindow : Window
             : CreateCubicEase(
                 EasingMode.EaseIn);
 
-
         DoubleAnimation animation =
             new DoubleAnimation
             {
 
                 From = from,
 
-
                 To = to,
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(
                     duration),
 
-
                 EasingFunction =
                 ease,
-
 
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         Storyboard.SetTarget(
             animation,
             target);
-
 
         Storyboard.SetTargetProperty(
             animation,
             new PropertyPath(
                 property));
 
-
         return animation;
 
     }
-
 
     // ==========================
     // 【已停用·保留备用】单条属性动画（被 CreateLaunchBoardKeyFrames 取代）
@@ -7564,9 +6531,7 @@ public partial class MainWindow : Window
 
                 From = from,
 
-
                 To = to,
-
 
                 // 延后起跑：几个属性错开时间，才有"先竖向挤出、再横向展开"的顺序
                 // 起跑时刻 / 时长都按总时长比例给，改 LaunchBoardTransitionDuration 就整体变速
@@ -7575,20 +6540,16 @@ public partial class MainWindow : Window
                 TimeSpan.FromMilliseconds(
                     LaunchBoardTransitionDuration * beginRatio),
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     LaunchBoardTransitionDuration * durationRatio),
 
-
                 EasingFunction = easing,
-
 
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
-
 
         // 目标 = 展板容器 / 内容层（都是 FrameworkElement）
         // 属性路径穿过 RenderTransform 落到 TransformGroup 的第 n 个子变换
@@ -7598,17 +6559,14 @@ public partial class MainWindow : Window
             transition,
             target);
 
-
         Storyboard.SetTargetProperty(
             transition,
             new PropertyPath(
                 targetPath));
 
-
         return transition;
 
     }
-
 
     // ==========================
     // 弹簧缓动
@@ -7626,13 +6584,11 @@ public partial class MainWindow : Window
 
             Amplitude = amplitude,
 
-
             EasingMode = mode
 
         };
 
     }
-
 
     // ==========================
     // 读出"展板此刻正在显示的实时值"
@@ -7654,7 +6610,6 @@ public partial class MainWindow : Window
                 launchBoardFromScaleX =
                     BoardScale.ScaleX;
 
-
                 launchBoardFromScaleY =
                     BoardScale.ScaleY;
 
@@ -7663,7 +6618,6 @@ public partial class MainWindow : Window
             if(LaunchBoard != null)
                 launchBoardFromBoardOpacity =
                     LaunchBoard.Opacity;
-
 
             if(BoardContentLayer != null)
                 launchBoardFromContentOpacity =
@@ -7682,7 +6636,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // ==========================
     // 摆好本次转场的起点（= 每条动画 0s 关键帧的值，同时也是属性基值）
@@ -7705,7 +6658,6 @@ public partial class MainWindow : Window
             && isLaunchBoardTransitionRunning
             && launchBoardFromBoardOpacity > 0.01;
 
-
         if(opening &&
            !continueFromCurrent)
         {
@@ -7717,7 +6669,6 @@ public partial class MainWindow : Window
             launchBoardFromScaleX =
                 LaunchBoardExtrudeStartScaleX;
 
-
             launchBoardFromScaleY =
                 LaunchBoardExtrudeStartScaleY;
 
@@ -7726,7 +6677,6 @@ public partial class MainWindow : Window
             launchBoardFromBoardOpacity =
                 0;
 
-
             // 内容层一开始不显示：面板不够宽时不能露出图标
 
             launchBoardFromContentOpacity =
@@ -7734,13 +6684,11 @@ public partial class MainWindow : Window
 
         }
 
-
         // 起点一次写进真实基值
 
         ApplyLaunchBoardTransitionBases();
 
     }
-
 
     // 把 launchBoardFrom* 一次写进真实属性基值
     // 基值 = From：动画 Stop 之后画面停在起点，不闪
@@ -7757,7 +6705,6 @@ public partial class MainWindow : Window
                 BoardScale.ScaleX =
                     launchBoardFromScaleX;
 
-
                 BoardScale.ScaleY =
                     launchBoardFromScaleY;
 
@@ -7766,7 +6713,6 @@ public partial class MainWindow : Window
             if(LaunchBoard != null)
                 LaunchBoard.Opacity =
                     launchBoardFromBoardOpacity;
-
 
             if(BoardContentLayer != null)
                 BoardContentLayer.Opacity =
@@ -7785,7 +6731,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // ==========================
     // 转场跑完（或立即收起）后把基值归位到"终态"
@@ -7809,11 +6754,9 @@ public partial class MainWindow : Window
 
         launchBoardFromContentOpacity = 1;
 
-
         ApplyLaunchBoardTransitionBases();
 
     }
-
 
     // ==========================
     // 【已停用·保留备用】旧版关键帧挤压动画（ScaleX / ScaleY）
@@ -7846,7 +6789,6 @@ public partial class MainWindow : Window
                 LaunchBoardOpenDuration *
                 LaunchBoardPopRiseRatio);
 
-
         // 第一阶段：快速弹到峰值
 
         EasingDoubleKeyFrame rise =
@@ -7857,10 +6799,8 @@ public partial class MainWindow : Window
                 KeyTime.FromTimeSpan(
                     riseTime),
 
-
                 Value =
                 peak,
-
 
                 EasingFunction =
                 new BackEase
@@ -7869,14 +6809,12 @@ public partial class MainWindow : Window
                     Amplitude =
                     LaunchBoardPopBackAmplitude,
 
-
                     EasingMode =
                     EasingMode.EaseOut
 
                 }
 
             };
-
 
         // 第二阶段：回落到 1，并且抖动收敛
 
@@ -7889,10 +6827,8 @@ public partial class MainWindow : Window
                     TimeSpan.FromMilliseconds(
                         LaunchBoardOpenDuration)),
 
-
                 Value =
                 1.0,
-
 
                 EasingFunction =
                 new ElasticEase
@@ -7901,10 +6837,8 @@ public partial class MainWindow : Window
                     Oscillations =
                     LaunchBoardPopOscillations,
 
-
                     Springiness =
                     LaunchBoardPopSpringiness,
-
 
                     EasingMode =
                     EasingMode.EaseOut
@@ -7912,7 +6846,6 @@ public partial class MainWindow : Window
                 }
 
             };
-
 
         // 起始帧：被压扁的起点
         // ScaleY = 0 就是贴底边的一条线
@@ -7923,7 +6856,6 @@ public partial class MainWindow : Window
                 KeyTime.FromTimeSpan(
                     TimeSpan.Zero));
 
-
         DoubleAnimationUsingKeyFrames pop =
             new DoubleAnimationUsingKeyFrames
             {
@@ -7933,18 +6865,14 @@ public partial class MainWindow : Window
 
             };
 
-
         pop.KeyFrames.Add(
             first);
-
 
         pop.KeyFrames.Add(
             rise);
 
-
         pop.KeyFrames.Add(
             settle);
-
 
         // 目标写展板自己的 ScaleTransform
         // 不是 Border 本身
@@ -7953,17 +6881,14 @@ public partial class MainWindow : Window
             pop,
             BoardScale);
 
-
         Storyboard.SetTargetProperty(
             pop,
             new PropertyPath(
                 property));
 
-
         return pop;
 
     }
-
 
     // ==========================
     // 【已停用·保留备用】旧版收起动画
@@ -7987,15 +6912,12 @@ public partial class MainWindow : Window
                 From =
                 1.0,
 
-
                 To =
                 collapseTo,
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(
                     LaunchBoardCloseDuration),
-
 
                 EasingFunction =
                 new BackEase
@@ -8004,18 +6926,15 @@ public partial class MainWindow : Window
                     Amplitude =
                     LaunchBoardPopBackAmplitude,
 
-
                     EasingMode =
                     EasingMode.EaseIn
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
-
 
         // 目标同样是展板自己的 ScaleTransform
         // 不是 Border 本身
@@ -8024,17 +6943,14 @@ public partial class MainWindow : Window
             animation,
             BoardScale);
 
-
         Storyboard.SetTargetProperty(
             animation,
             new PropertyPath(
                 property));
 
-
         return animation;
 
     }
-
 
     // 弹簧缓动：旧版尺寸动画的“弹”就来自这里
     // EaseOut + BackEase：先冲过去，再弹回来
@@ -8050,14 +6966,12 @@ public partial class MainWindow : Window
             Amplitude =
             LaunchBoardSpringAmplitude,
 
-
             EasingMode =
             EasingMode.EaseOut
 
         };
 
     }
-
 
     // 普通缓动
 
@@ -8075,7 +6989,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 停掉展板动画
     // 属性会回到基值（也就是打开时设的最终尺寸）
 
@@ -8084,7 +6997,6 @@ public partial class MainWindow : Window
 
         if(launchBoardStoryboard == null)
             return;
-
 
         try
         {
@@ -8108,12 +7020,10 @@ public partial class MainWindow : Window
 
         }
 
-
         launchBoardStoryboard =
             null;
 
     }
-
 
     // ==========================
     // 窗口矩形：宽度与高度一次写完
@@ -8132,17 +7042,14 @@ public partial class MainWindow : Window
            targetWidth <= 0)
             return;
 
-
         if(double.IsNaN(targetHeight) ||
            targetHeight <= 0)
             return;
-
 
         double left;
         double top;
         double width;
         double height;
-
 
         if(!TryGetWindowBounds(
             out left,
@@ -8151,18 +7058,15 @@ public partial class MainWindow : Window
             out height))
             return;
 
-
         // 中心固定，左右平摊
 
         double center =
             left +
             width / 2;
 
-
         double newLeft =
             center -
             targetWidth / 2;
-
 
         // 底边固定，反推新的顶边
 
@@ -8171,14 +7075,11 @@ public partial class MainWindow : Window
             height -
             targetHeight;
 
-
         double newWidth =
             targetWidth;
 
-
         double newHeight =
             targetHeight;
-
 
         // 吸附后中心与底边仍然锁在整物理像素上
 
@@ -8188,13 +7089,11 @@ public partial class MainWindow : Window
             ref newWidth,
             ref newHeight);
 
-
         if(Math.Abs(left - newLeft) < 0.5 &&
            Math.Abs(top - newTop) < 0.5 &&
            Math.Abs(width - newWidth) < 0.5 &&
            Math.Abs(height - newHeight) < 0.5)
             return;
-
 
         ApplyWindowBounds(
             newLeft,
@@ -8203,7 +7102,6 @@ public partial class MainWindow : Window
             newHeight);
 
     }
-
 
     // 当前窗口真实高度
 
@@ -8215,7 +7113,6 @@ public partial class MainWindow : Window
         double width;
         double height;
 
-
         if(TryGetWindowBounds(
             out left,
             out top,
@@ -8224,11 +7121,9 @@ public partial class MainWindow : Window
            height > 0)
             return height;
 
-
         return DockExpandedHeight;
 
     }
-
 
     // ==========================
     // 收放动画期间的窗口矩形
@@ -8244,15 +7139,12 @@ public partial class MainWindow : Window
         if(dockDragStarted)
             return;
 
-
         double width =
             DockBody.Width;
-
 
         if(double.IsNaN(width) ||
            width <= 0)
             return;
-
 
         // 收放动画期间什么都不做
         // 窗口矩形已经在动画开始前一次性定好
@@ -8263,7 +7155,6 @@ public partial class MainWindow : Window
         if(isCollapseAnimating)
             return;
 
-
         // 只做宽度动画时
         // 窗口高度不动，宽度跟胶囊
 
@@ -8271,10 +7162,6 @@ public partial class MainWindow : Window
             width);
 
     }
-
-
-
-
 
     // ==========================
     // 元素淡入淡出
@@ -8291,7 +7178,6 @@ public partial class MainWindow : Window
         if(element == null)
             return;
 
-
         element.BeginAnimation(
             UIElement.OpacityProperty,
             new DoubleAnimation
@@ -8300,16 +7186,13 @@ public partial class MainWindow : Window
                 To =
                 to,
 
-
                 BeginTime =
                 TimeSpan.FromMilliseconds(
                     delayMilliseconds),
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     durationMilliseconds),
-
 
                 EasingFunction =
                 new CubicEase
@@ -8320,7 +7203,6 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
@@ -8328,31 +7210,15 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
     private void Watcher_DockHover(
         bool state)
     {
-
 
         // 常驻显示
 
         ShowDock();
 
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     private void ShowDock()
     {
@@ -8362,36 +7228,17 @@ public partial class MainWindow : Window
         if(isCollapsed ||
            isCollapseAnimating)
         {
-
-            isHidden = false;
-
             return;
-
         }
-
-
-
-        isHidden = false;
-
-
-
-
-
 
         DoubleAnimation iconFade =
             new DoubleAnimation
             {
 
-
                 To = 1,
-
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(200),
-
-
-
 
                 EasingFunction =
                 new CubicEase
@@ -8402,40 +7249,20 @@ public partial class MainWindow : Window
 
                 }
 
-
-
             };
-
-
-
-
-
 
         IconPanel.BeginAnimation(
             OpacityProperty,
             iconFade);
 
-
-
-
-
-
-
-
         DoubleAnimation move =
             new DoubleAnimation
             {
 
-
                 To = 0,
-
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(300),
-
-
-
 
                 EasingFunction =
                 new CubicEase
@@ -8446,70 +7273,30 @@ public partial class MainWindow : Window
 
                 }
 
-
-
             };
-
-
-
-
-
 
         DockTransform.BeginAnimation(
             TranslateTransform.YProperty,
             move);
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     private void HideDock()
     {
-
 
         // 保留给未来收缩动画使用
 
         if(isPinned)
             return;
 
-
-
-
-
-
-        isHidden = true;
-
-
-
-
-
-
-
         DoubleAnimation iconFade =
             new DoubleAnimation
             {
 
-
                 To = 0,
-
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(200),
-
-
-
 
                 EasingFunction =
                 new CubicEase
@@ -8520,56 +7307,26 @@ public partial class MainWindow : Window
 
                 }
 
-
-
             };
-
-
-
-
-
-
 
         IconPanel.BeginAnimation(
             OpacityProperty,
             iconFade);
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     private void Dock_MouseMove(
         object sender,
         MouseEventArgs e)
     {
 
-
         Point p =
             e.GetPosition(
                 DockBody);
 
-
-
-
-
-
-
         if(DockBody.ActualWidth > 0 &&
            DockBody.ActualHeight > 0)
         {
-
-
 
             glassTarget =
                 new Point
@@ -8577,22 +7334,11 @@ public partial class MainWindow : Window
                     p.X /
                     DockBody.ActualWidth,
 
-
-
                     p.Y /
                     DockBody.ActualHeight
                 );
 
-
-
         }
-
-
-
-
-
-
-
 
         glassTarget.X =
             Math.Max(
@@ -8601,12 +7347,6 @@ public partial class MainWindow : Window
                     1,
                     glassTarget.X));
 
-
-
-
-
-
-
         glassTarget.Y =
             Math.Max(
                 0,
@@ -8614,19 +7354,17 @@ public partial class MainWindow : Window
                     1,
                     glassTarget.Y));
 
-
-
     }
         // ==========================
     // Liquid Glass + 水凝胶核心
     // ==========================
-
 
     private void DockRendering(
         object? sender,
         EventArgs e)
     {
 
+        UpdateLiquidGlassFrame();
 
         // ==========================
         // 展开的「等帧」动作
@@ -8657,7 +7395,6 @@ public partial class MainWindow : Window
                 expandResizePending =
                     false;
 
-
                 // 窗口矩形一次性撑到最终尺寸
                 // 中心与底边仍锁在动画开始时的锚点上
 
@@ -8665,12 +7402,10 @@ public partial class MainWindow : Window
                     expandResizeToWidth,
                     expandResizeWindowHeight);
 
-
                 // 窗口刚变大，立刻把排版走完，
                 // 免得「窗口已经变大、内容还是旧坐标」的那一帧被合成出去
 
                 RootGrid.UpdateLayout();
-
 
                 // 起跑：与收起方向调用的是同一个方法
 
@@ -8684,73 +7419,35 @@ public partial class MainWindow : Window
 
         }
 
-
         // ==========================
         // 水凝胶弹簧运动
         // ==========================
 
-
         double forceX =
             glassTarget.X - gelX;
 
-
-
         double forceY =
             glassTarget.Y - gelY;
-
-
-
-
-
-
 
         gelVelocityX +=
             forceX *
             gelSpring;
 
-
-
-
         gelVelocityY +=
             forceY *
             gelSpring;
 
-
-
-
-
-
-
-
         gelVelocityX *=
             gelDamping;
-
-
 
         gelVelocityY *=
             gelDamping;
 
-
-
-
-
-
-
-
         gelX +=
             gelVelocityX;
 
-
-
         gelY +=
             gelVelocityY;
-
-
-
-
-
-
-
 
         gelX =
             Math.Max(
@@ -8759,10 +7456,6 @@ public partial class MainWindow : Window
                     1,
                     gelX));
 
-
-
-
-
         gelY =
             Math.Max(
                 0,
@@ -8770,18 +7463,9 @@ public partial class MainWindow : Window
                     1,
                     gelY));
 
-
-
-
-
-
-
-
-
         // ==========================
         // 光晕缓慢跟随
         // ==========================
-
 
         glassCurrent.X +=
         (
@@ -8791,12 +7475,6 @@ public partial class MainWindow : Window
         *
         0.12;
 
-
-
-
-
-
-
         glassCurrent.Y +=
         (
             gelY -
@@ -8805,50 +7483,23 @@ public partial class MainWindow : Window
         *
         0.12;
 
-
-
-
-
-
-
-
         if(GlassBrush != null)
         {
-
 
             GlassBrush.GradientOrigin =
                 glassCurrent;
 
-
-
         }
-
-
-
-
-
-
-
-
-
 
         // ==========================
         // 液体内部缓慢流动
         // ==========================
 
-
         liquidTime +=
             0.012;
 
-
-
-
-
-
-
         if(GlassBrush != null)
         {
-
 
             double liquidX =
                 0.35
@@ -8856,10 +7507,6 @@ public partial class MainWindow : Window
                 Math.Sin(liquidTime)
                 *
                 0.08;
-
-
-
-
 
             double liquidY =
                 0.28
@@ -8869,12 +7516,6 @@ public partial class MainWindow : Window
                     0.7)
                 *
                 0.06;
-
-
-
-
-
-
 
             GlassBrush.GradientOrigin =
                 new Point
@@ -8888,8 +7529,6 @@ public partial class MainWindow : Window
                     /
                     2,
 
-
-
                     (
                         glassCurrent.Y
                         +
@@ -8900,31 +7539,14 @@ public partial class MainWindow : Window
 
                 );
 
-
-
         }
-
-
-
-
-
-
-
-
 
         // ==========================
         // 玻璃呼吸
         // ==========================
 
-
         breathTime +=
             0.018;
-
-
-
-
-
-
 
         double opacity =
             0.94
@@ -8934,40 +7556,18 @@ public partial class MainWindow : Window
             *
             0.03;
 
-
-
-
-
-
-
         DockBody.Opacity =
             opacity;
-
-
-
-
-
-
-
-
 
         // ==========================
         // 动态高光流动
         // ==========================
 
-
         sweepTime +=
             0.008;
 
-
-
-
-
-
-
         if(LightSweep != null)
         {
-
 
             double offset =
                 Math.Sin(
@@ -8975,34 +7575,17 @@ public partial class MainWindow : Window
                 *
                 0.8;
 
-
-
-
-
-
-
             LightSweep.StartPoint =
                 new Point(
                     -1 + offset,
                     0);
-
-
-
-
-
-
 
             LightSweep.EndPoint =
                 new Point(
                     1 + offset,
                     1);
 
-
-
         }
-
-
-
 
         // ==========================
         // 窗口矩形：精确跟随
@@ -9015,24 +7598,20 @@ public partial class MainWindow : Window
            DockBody.HasAnimatedProperties)
             TrackDockWindow();
 
-
     }
         // ==========================
     // 拖入检测
     // ==========================
-
 
     private void Dock_DragOver(
         object sender,
         DragEventArgs e)
     {
 
-
         // 文件拖入属于外部手势
         // 清掉可能残留的按下状态
 
         dockDragArmed = false;
-
 
         // 内部拖拽：展板 → Dock
 
@@ -9040,10 +7619,8 @@ public partial class MainWindow : Window
             GetAppDragPayload(
                 e);
 
-
         if(payload != null)
         {
-
 
             // 从展板拖回来的：收下
             // Dock 自己的图标拖回来：本来就在这，忽略
@@ -9054,80 +7631,49 @@ public partial class MainWindow : Window
                 ? DragDropEffects.Move
                 : DragDropEffects.None;
 
-
             e.Handled = true;
-
 
             return;
 
-
         }
-
 
         if(e.Data.GetDataPresent(
             DataFormats.FileDrop))
         {
 
-
             e.Effects =
                 DragDropEffects.Copy;
 
-
-
             isDragging = true;
 
-
-
             ShowDock();
-
-
 
         }
         else
         {
 
-
             e.Effects =
                 DragDropEffects.None;
 
-
-
         }
-
-
-
-
 
         e.Handled = true;
 
-
-
     }
-
-
-
-
-
-
-
-
 
     // ==========================
     // 放入文件
     // ==========================
-
 
     private void Dock_Drop(
         object sender,
         DragEventArgs e)
     {
 
-
         // 【排查追踪】Drop 事件最开头：先打印当前模式和拿到的文件路径
         // 如果这里没有输出，说明 Drop 事件根本没触发（例如管理员权限隔离 / 拖错目标）
 
         string[]? droppedFilesForTrace = null;
-
 
         try
         {
@@ -9153,7 +7699,6 @@ public partial class MainWindow : Window
 
         }
 
-
         Debug.WriteLine(
             "[Dock_Drop] 当前模式："
             +
@@ -9170,9 +7715,7 @@ public partial class MainWindow : Window
                     " | ",
                     droppedFilesForTrace)));
 
-
         isDragging = false;
-
 
         // 内部拖拽：展板 → Dock
 
@@ -9180,37 +7723,24 @@ public partial class MainWindow : Window
             GetAppDragPayload(
                 e);
 
-
         if(payload != null)
         {
 
-
             e.Handled = true;
-
 
             if(payload.From ==
                 AppDragFromBoard)
             {
 
-
                 MoveBoardAppToDock(
                     payload.App,
                     payload.SourcePath);
 
-
             }
-
 
             return;
 
-
         }
-
-
-
-
-
-
 
         if(droppedFilesForTrace == null ||
            droppedFilesForTrace.Length == 0)
@@ -9232,16 +7762,9 @@ public partial class MainWindow : Window
 
             }
 
-
             return;
 
         }
-
-
-
-
-
-
 
         // 本次拖拽里有没有"因为重复所以被忽略"的
         // 提示只弹一次，免得弹一串
@@ -9249,20 +7772,11 @@ public partial class MainWindow : Window
         bool duplicateSkipped =
             false;
 
-
         string[] files =
             droppedFilesForTrace;
 
-
-
-
-
-
-
-
         foreach(string file in files)
         {
-
 
             Debug.WriteLine(
                 "[Dock_Drop] 正在处理文件："
@@ -9275,12 +7789,10 @@ public partial class MainWindow : Window
                     ? "收纳"
                     : "保留"));
 
-
             if(File.Exists(file)
             ||
             Directory.Exists(file))
             {
-
 
                 // 拖拽去重：这个应用已经在 Dock / 展板上了
                 // 同一个软件的不同快捷方式也只算一个
@@ -9289,14 +7801,11 @@ public partial class MainWindow : Window
                 if(IsAppAlreadyPresent(file))
                 {
 
-
                     if(!duplicateSkipped)
                     {
 
-
                         duplicateSkipped =
                             true;
-
 
                         MessageBox.Show(
 
@@ -9308,17 +7817,11 @@ public partial class MainWindow : Window
 
                             MessageBoxImage.Information);
 
-
                     }
-
 
                     continue;
 
-
                 }
-
-
-
 
                 // Dock 已满 12 个：不再延长
                 // 这个应用直接进"收纳盒"（展板）的数据集合
@@ -9326,61 +7829,47 @@ public partial class MainWindow : Window
                 if(AppManager.Apps.Count >= DockCapacity)
                 {
 
-
                     // 展板现在全类型通吃
                     // 只有路径真的找不到才会跳过
 
                     if(!IsBoardAcceptable(file))
                     {
 
-
                         ShowBoardStatus(
                             "这个路径找不到，收不进收纳盒");
 
-
                         continue;
 
-
                     }
-
 
                     if(CreateBoardApp(file))
                     {
 
-
                         SaveBoardApps();
-
 
                         ShowBoardStatus(
                             "Dock 已满 12 个，已收进展板："
                             +
                             Path.GetFileNameWithoutExtension(file));
 
-
                     }
                     else
                     {
 
-
                         ShowBoardStatus(
                             "这个应用已经在 Dock 或展板上了");
 
-
                     }
-
 
                     continue;
 
-
                 }
-
 
                 // Dock 还有空位
                 // 它原来躺在展板上就先取出来
                 // 同一个应用只占一个位置
 
                 RemoveBoardAppBySourcePath(file);
-
 
                 // 桌面图标处理模式 = 收纳至 Dock 时：
                 // 桌面上的 .lnk / .exe 先搬进收纳目录
@@ -9392,10 +7881,8 @@ public partial class MainWindow : Window
                 string dockPath =
                     PreparePathForDock(file);
 
-
                 bool addedToDock =
                     AddAppToDock(dockPath);
-
 
                 // 搬过文件的话让新路径立刻落盘一次
                 // （AppManager 自己也会存，这里只是双保险）
@@ -9422,8 +7909,6 @@ public partial class MainWindow : Window
 
                 }
 
-
-
             }
             else if(dockIconMode ==
                     DockIconMode.MoveToStore)
@@ -9442,22 +7927,11 @@ public partial class MainWindow : Window
 
             }
 
-
         }
-
-
-
-
-
-
 
         RefreshIcons();
 
-
-
         ShowDock();
-
-
 
     }
 
@@ -9473,19 +7947,15 @@ public partial class MainWindow : Window
     //   .lnk → 快捷方式目标   文件夹 → 资源管理器
     // ==========================
 
-
     private static void OpenByShell(
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return;
 
-
         try
         {
-
 
             Process.Start(
 
@@ -9498,11 +7968,9 @@ public partial class MainWindow : Window
 
                 });
 
-
         }
         catch(Exception ex)
         {
-
 
             // 启动失败绝不抛出
             // 免得把整个 Dock 拖崩
@@ -9511,7 +7979,6 @@ public partial class MainWindow : Window
                 "启动失败: "
                 +
                 ex.Message);
-
 
             MessageBox.Show(
 
@@ -9529,14 +7996,9 @@ public partial class MainWindow : Window
 
                 MessageBoxImage.Warning);
 
-
         }
 
-
     }
-
-
-
 
     // ==========================
     // 全文件类型支持：统一进 Dock
@@ -9547,62 +8009,49 @@ public partial class MainWindow : Window
     // 不看后缀，只看路径是不是真的存在
     // ==========================
 
-
     private static bool AddAppToDock(
         string path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
-
 
         if(!File.Exists(path) &&
            !Directory.Exists(path))
             return false;
-
 
         // 已经在 Dock 上了：不重复添加
 
         if(DockHasLaunchPath(path))
             return false;
 
-
         int before =
             AppManager.Apps.Count;
-
 
         try
         {
 
-
             AppManager.AddApp(
                 path);
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "AppManager 添加失败: "
                 +
                 ex.Message);
 
-
         }
-
 
         if(AppManager.Apps.Count > before)
             return true;
-
 
         // 兜底：只要系统外壳打得开的，Dock 都收
 
         try
         {
-
 
             AppManager.Apps.Add(
 
@@ -9615,31 +8064,22 @@ public partial class MainWindow : Window
 
                     AppType.Exe));
 
-
             return true;
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "Dock 添加失败: "
                 +
                 ex.Message);
 
-
             return false;
-
 
         }
 
-
     }
-
-
-
 
     // Dock 上是不是已经有这个路径
 
@@ -9647,14 +8087,11 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
 
-
         foreach(AppItem item in AppManager.Apps)
         {
-
 
             if(string.Equals(
                 item.LaunchPath,
@@ -9662,23 +8099,15 @@ public partial class MainWindow : Window
                 StringComparison.OrdinalIgnoreCase))
             {
 
-
                 return true;
-
 
             }
 
-
         }
-
 
         return false;
 
-
     }
-
-
-
 
     // ==========================
     // 拖拽去重：同一个应用只留一个
@@ -9691,7 +8120,6 @@ public partial class MainWindow : Window
 
     private const string DuplicateAppMessage =
         "该应用已在 Dock 中，请勿重复添加";
-
 
     // 应用类后缀
     // 只有这类路径才会按"应用名称"再判一次
@@ -9721,7 +8149,6 @@ public partial class MainWindow : Window
 
     };
 
-
     // 这个路径看着像"应用"吗
     // 有应用类后缀，或者干脆没后缀（文件夹 / AppX）都算
 
@@ -9729,38 +8156,29 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
-
 
         string extension =
             Path.GetExtension(
                 path.Trim());
 
-
         if(string.IsNullOrWhiteSpace(extension))
             return true;
 
-
         foreach(string known in AppLikeExtensions)
         {
-
 
             if(extension.Equals(
                 known,
                 StringComparison.OrdinalIgnoreCase))
                 return true;
 
-
         }
-
 
         return false;
 
-
     }
-
 
     // 快捷方式类：这类路径才会按名称再判一次
     // 同一个应用的两份快捷方式（桌面一个、开始菜单一个）靠它认出来
@@ -9769,19 +8187,15 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
-
 
         string extension =
             Path.GetExtension(
                 path.Trim());
 
-
         if(string.IsNullOrWhiteSpace(extension))
             return false;
-
 
         return
             extension.Equals(
@@ -9796,9 +8210,7 @@ public partial class MainWindow : Window
                 ".appref-ms",
                 StringComparison.OrdinalIgnoreCase);
 
-
     }
-
 
     // AppX 的 LaunchPath 长这样：
     // Microsoft.WindowsCalculator_8wekyb3d8bbwe!App
@@ -9808,17 +8220,13 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
-
 
         return
             path.IndexOf('!') >= 0;
 
-
     }
-
 
     // 取路径的"身份"：
     // .lnk 先解析成真实目标，再换成绝对路径，最后统一小写
@@ -9828,24 +8236,19 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return "";
 
-
         string resolved =
             path.Trim();
-
 
         // 快捷方式：优先比解析后的真实目标
 
         try
         {
 
-
             string extension =
                 Path.GetExtension(resolved);
-
 
             if(!string.IsNullOrWhiteSpace(extension) &&
                extension.Equals(
@@ -9853,17 +8256,13 @@ public partial class MainWindow : Window
                    StringComparison.OrdinalIgnoreCase))
             {
 
-
                 string target =
                     ShellHelper.ResolvePath(resolved);
-
 
                 if(!string.IsNullOrWhiteSpace(target))
                     resolved = target.Trim();
 
-
             }
-
 
         }
         catch
@@ -9873,17 +8272,14 @@ public partial class MainWindow : Window
 
         }
 
-
         // 普通文件 / 文件夹：比绝对路径
 
         try
         {
 
-
             if(File.Exists(resolved) ||
                Directory.Exists(resolved))
                 resolved = Path.GetFullPath(resolved);
-
 
         }
         catch
@@ -9893,21 +8289,17 @@ public partial class MainWindow : Window
 
         }
 
-
         resolved =
             resolved.TrimEnd(
                 Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
-
 
         return
             resolved.Length == 0
             ? ""
             : resolved.ToLowerInvariant();
 
-
     }
-
 
     // 这个已有条目是不是就是被拖进来的那个应用
 
@@ -9918,21 +8310,17 @@ public partial class MainWindow : Window
         bool compareName)
     {
 
-
         if(item == null)
             return false;
-
 
         // 1) 真实目标 / 绝对路径一致
 
         if(key.Length > 0)
         {
 
-
             string itemKey =
                 GetAppIdentityKey(
                     item.LaunchPath);
-
 
             if(itemKey.Length > 0 &&
                string.Equals(
@@ -9941,9 +8329,7 @@ public partial class MainWindow : Window
                    StringComparison.OrdinalIgnoreCase))
                 return true;
 
-
         }
-
 
         // 2) 同一个软件：名称一样也算重复
         // 只在"快捷方式 / AppX"这类条目上比名称
@@ -9955,7 +8341,6 @@ public partial class MainWindow : Window
             LooksLikeAppUserModelId(item.LaunchPath)))
         {
 
-
             if(!string.IsNullOrWhiteSpace(item.Name) &&
                string.Equals(
                    item.Name.Trim(),
@@ -9963,15 +8348,11 @@ public partial class MainWindow : Window
                    StringComparison.OrdinalIgnoreCase))
                 return true;
 
-
         }
-
 
         return false;
 
-
     }
-
 
     // 拖进来的路径是不是已经在 Dock / 展板上了
     // Dock 和展板一起查：同一个应用两边都不能重复
@@ -9980,26 +8361,20 @@ public partial class MainWindow : Window
         string path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
-
 
         string key =
             GetAppIdentityKey(path);
 
-
         string displayName =
             GetDisplayName(path);
-
 
         bool compareName =
             IsAppLikePath(path);
 
-
         foreach(AppItem item in AppManager.Apps)
         {
-
 
             if(IsSameAppItem(
                 item,
@@ -10008,14 +8383,11 @@ public partial class MainWindow : Window
                 compareName))
                 return true;
 
-
         }
-
 
         foreach(AppItem item in boardApps)
         {
 
-
             if(IsSameAppItem(
                 item,
                 key,
@@ -10023,15 +8395,11 @@ public partial class MainWindow : Window
                 compareName))
                 return true;
 
-
         }
-
 
         return false;
 
-
     }
-
 
     // 显示名：中文优先（气泡 / 图标名字都走这里）
     // 顺序（每一步都 try-catch：任何一步失败只是少一条候选，绝不崩）：
@@ -10051,26 +8419,21 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return "";
-
 
         string trimmed =
             path.TrimEnd(
                 Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
 
-
         if(trimmed.Length == 0)
             trimmed = path;
-
 
         // 文件夹：保持原样
 
         if(Directory.Exists(trimmed))
             return Path.GetFileName(trimmed);
-
 
         // 文件：先问系统要"人话名字"（中文优先）
 
@@ -10081,7 +8444,6 @@ public partial class MainWindow : Window
                 StripIconTipShortcutSuffix(
                     GetIconTipFriendlyName(
                         trimmed));
-
 
             if(smart.Length > 0)
                 return smart;
@@ -10097,22 +8459,18 @@ public partial class MainWindow : Window
 
         }
 
-
         // 一点中文都拿不到：退回文件名（原来的兜底）
 
         string name =
             Path.GetFileNameWithoutExtension(
                 trimmed);
 
-
         return
             name.Length == 0
             ? Path.GetFileName(trimmed)
             : name;
 
-
     }
-
 
     // 名字尾巴上的噪音清掉（只动用来显示的字符串，不动文件）
     //   "微信.lnk"        → "微信"
@@ -10126,7 +8484,6 @@ public partial class MainWindow : Window
             (value ??
              "").Trim();
 
-
         if(text.Length > 4 &&
            text.EndsWith(
                ".lnk",
@@ -10135,20 +8492,17 @@ public partial class MainWindow : Window
                 0,
                 text.Length - 4).Trim();
 
-
         string[] tails =
         {
             "- 快捷方式",
             "- shortcut"
         };
 
-
         for(int i = 0; i < tails.Length; i++)
         {
 
             string tail =
                 tails[i];
-
 
             if(text.Length > tail.Length &&
                text.EndsWith(
@@ -10160,31 +8514,15 @@ public partial class MainWindow : Window
                     0,
                     text.Length - tail.Length).Trim();
 
-
                 break;
 
             }
 
         }
 
-
         return text;
 
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     // ==========================
     // App 拖拽：Dock ↔ 展板
@@ -10192,7 +8530,6 @@ public partial class MainWindow : Window
     // 载荷走自定义格式，只在本进程内传
     // 不碰文件系统，也不加全局钩子
     // ==========================
-
 
     // 开始一次应用拖拽
     // from 标记来源：dock / board
@@ -10203,10 +8540,8 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(app == null)
             return;
-
 
         try
         {
@@ -10214,29 +8549,23 @@ public partial class MainWindow : Window
             AppDragPayload payload =
                 new AppDragPayload();
 
-
             payload.From =
                 from;
 
-
             payload.App =
                 app;
-
 
             payload.SourcePath =
                 string.IsNullOrWhiteSpace(path)
                 ? ""
                 : path;
 
-
             DataObject data =
                 new DataObject();
-
 
             data.SetData(
                 AppDragFormat,
                 payload);
-
 
             // 系统光标就是最好的拖拽反馈
             // 放在目标上会自己变成"移动"
@@ -10257,10 +8586,7 @@ public partial class MainWindow : Window
 
         }
 
-
     }
-
-
 
     // ==========================
     // Dock 里的 App 拖到展板
@@ -10280,9 +8606,6 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
     private void MoveDockAppToBoard(
         AppItem? app,
         int insertIndex)
@@ -10293,18 +8616,14 @@ public partial class MainWindow : Window
 
         bool placed = false;
 
-
         try
         {
-
 
             if(app == null)
                 return;
 
-
             if(!AppManager.Apps.Contains(app))
                 return;
-
 
             // 展板存的是路径，读回来得还能认出来
             // AppX / 文件夹这类存不上就先别搬
@@ -10313,32 +8632,24 @@ public partial class MainWindow : Window
             if(!IsBoardAcceptable(app.LaunchPath))
             {
 
-
                 ShowBoardStatus(
                     "找不到这个应用的原始路径，放不进收纳盒");
 
-
                 return;
 
-
             }
-
 
             // 两边都不留重复
 
             if(BoardHasLaunchPath(app.LaunchPath))
             {
 
-
                 ShowBoardStatus(
                     "收纳盒里已经有这个应用了");
 
-
                 return;
 
-
             }
-
 
             // 落点：拖拽进来的按鼠标位置插
             // 其它入口一律放末尾（insertIndex = -1）
@@ -10346,18 +8657,14 @@ public partial class MainWindow : Window
             int insertAt =
                 insertIndex;
 
-
             if(insertAt < 0)
                 insertAt = boardApps.Count;
-
 
             if(insertAt > boardApps.Count)
                 insertAt = boardApps.Count;
 
-
             if(insertAt < 0)
                 insertAt = 0;
-
 
             // 先进收纳盒，再从 Dock 摘掉
             // Dock 自然少一个，不去补人
@@ -10367,58 +8674,45 @@ public partial class MainWindow : Window
                 insertAt,
                 app);
 
-
             int pathIndex =
                 insertAt > boardSourcePaths.Count
                 ? boardSourcePaths.Count
                 : insertAt;
 
-
             boardSourcePaths.Insert(
                 pathIndex,
                 app.LaunchPath);
 
-
             boardArrivalIndex =
                 insertAt;
 
-
             AppManager.RemoveApp(app);
-
 
             SaveBoardApps();
 
-
             RefreshIcons();
-
 
             ShowBoardStatus(
                 "已收进收纳盒："
                 +
                 app.Name);
 
-
             ShowDock();
 
-
             placed = true;
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "Dock 搬进展板失败: "
                 +
                 ex.Message);
 
-
         }
         finally
         {
-
 
             // 搬成了：让位清零 + 新那格入位动画（等一次布局之后跑）
             // 没搬成：让位原地收回
@@ -10426,34 +8720,25 @@ public partial class MainWindow : Window
             if(placed)
             {
 
-
                 SettleBoardIconLayout();
-
 
             }
             else
             {
 
-
                 ClearBoardMakeWay(true);
-
 
             }
 
-
         }
 
-
     }
-
-
 
     // ==========================
     // 展板内部换位：拖到别的格子上松手
     // 拖动源插进落点槽位，中间的图标整体让一格
     // 让位期间列表一直没动，只有松手这一刻才真的重排
     // ==========================
-
 
     private void DropBoardAppOnBoard(
         AppItem? app,
@@ -10463,130 +8748,98 @@ public partial class MainWindow : Window
 
         bool moved = false;
 
-
         try
         {
 
-
             if(app == null)
                 return;
-
 
             int from =
                 boardApps.IndexOf(
                     app);
 
-
             if(from < 0)
                 return;
-
 
             // 落点没算出来就退回拖动源原来的槽位（等于原地放下）
 
             int to =
                 targetIndex;
 
-
             int last =
                 boardApps.Count - 1;
-
 
             if(to < 0)
                 to = sourceIndex >= 0
                      ? sourceIndex
                      : from;
 
-
             if(to > last)
                 to = last;
 
-
             if(to < 0)
                 to = 0;
-
 
             // 原地放下：什么都不用动
 
             if(to == from)
             {
 
-
                 boardArrivalIndex = -1;
-
 
                 ClearBoardMakeWay(true);
 
-
                 return;
 
-
             }
-
 
             MoveBoardOrder(
                 from,
                 to);
 
-
             boardArrivalIndex =
                 to;
-
 
             // 顺序落进 JSON：关机 / 重启后还是这个顺序
 
             SaveBoardApps();
-
 
             ShowBoardStatus(
                 "展板顺序已更新："
                 +
                 app.Name);
 
-
             moved = true;
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板换位失败: "
                 +
                 ex.Message);
 
-
         }
         finally
         {
 
-
             if(moved)
             {
 
-
                 SettleBoardIconLayout();
-
 
             }
             else
             {
 
-
                 ClearBoardMakeWay(true);
-
 
             }
 
-
         }
 
-
     }
-
-
-
 
     // 展板换位：图标列表和路径列表一起挪
     // 两个列表必须严格同序，不然 JSON 存下来的顺序就乱了
@@ -10599,72 +8852,54 @@ public partial class MainWindow : Window
         try
         {
 
-
             int count =
                 boardApps.Count;
-
 
             if(from < 0 ||
                from >= count)
                 return;
 
-
             if(to < 0)
                 to = 0;
-
 
             if(to >= count)
                 to = count - 1;
 
-
             if(from == to)
                 return;
-
 
             boardApps.Move(
                 from,
                 to);
 
-
             if(from < boardSourcePaths.Count &&
                to < boardSourcePaths.Count)
             {
 
-
                 string path =
                     boardSourcePaths[from];
 
-
                 boardSourcePaths.RemoveAt(
                     from);
-
 
                 boardSourcePaths.Insert(
                     to,
                     path);
 
-
             }
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板顺序同步失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     // ==========================
     // 展板里的 App 拖回 Dock
@@ -10677,18 +8912,14 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(app == null)
             return;
-
 
         int index =
             boardApps.IndexOf(app);
 
-
         if(index < 0)
             return;
-
 
         // 放回 Dock 要的是原始文件路径
 
@@ -10697,32 +8928,24 @@ public partial class MainWindow : Window
             ? ""
             : path;
 
-
         if(!IsBoardAcceptable(source) &&
            index < boardSourcePaths.Count)
         {
 
-
             source =
                 boardSourcePaths[index];
 
-
         }
-
 
         if(!IsBoardAcceptable(source))
         {
 
-
             ShowBoardStatus(
                 "找不到这个应用的原始路径，放不回 Dock");
 
-
             return;
 
-
         }
-
 
         // Dock 满 12 个了
         // 才把末尾那个挤进收纳盒，给新来的腾位置
@@ -10730,53 +8953,40 @@ public partial class MainWindow : Window
         if(AppManager.Apps.Count >= DockCapacity)
         {
 
-
             AppItem? last =
                 AppManager.Apps.Count > 0
                 ? AppManager.Apps[AppManager.Apps.Count - 1]
                 : null;
 
-
             if(last == null ||
                !IsBoardAcceptable(last.LaunchPath))
             {
 
-
                 ShowBoardStatus(
                     "Dock 已满，末尾的应用存不进收纳盒");
 
-
                 return;
 
-
             }
-
 
             // 挤出来的那个排到收纳盒末尾
 
             if(!BoardHasLaunchPath(last.LaunchPath))
             {
 
-
                 boardApps.Add(last);
-
 
                 boardSourcePaths.Add(last.LaunchPath);
 
-
             }
-
 
             AppManager.RemoveApp(last);
 
-
         }
-
 
         // 收纳盒里摘掉它，交给 Dock
 
         boardApps.RemoveAt(index);
-
 
         if(index < boardSourcePaths.Count)
         {
@@ -10784,7 +8994,6 @@ public partial class MainWindow : Window
             boardSourcePaths.RemoveAt(index);
 
         }
-
 
         // 收纳至 Dock 模式：展板 → Dock 也算“真的进 Dock”
         // 桌面来源的 .lnk / .exe 同样要搬进收纳目录
@@ -10799,28 +9008,20 @@ public partial class MainWindow : Window
 
         }
 
-
         AddAppToDock(source);
-
 
         SaveBoardApps();
 
-
         RefreshIcons();
-
 
         ShowBoardStatus(
             "已放回 Dock："
             +
             app.Name);
 
-
         ShowDock();
 
-
     }
-
-
 
     // 展板上是不是已经有这个目标了
     // 和 MigrateDockOverflowToBoard 用同一套比较方式
@@ -10829,14 +9030,11 @@ public partial class MainWindow : Window
         string? launchPath)
     {
 
-
         if(string.IsNullOrWhiteSpace(launchPath))
             return false;
 
-
         foreach(AppItem item in boardApps)
         {
-
 
             if(string.Equals(
                 item.LaunchPath,
@@ -10844,67 +9042,48 @@ public partial class MainWindow : Window
                 StringComparison.OrdinalIgnoreCase))
             {
 
-
                 return true;
-
 
             }
 
-
         }
-
 
         return false;
 
-
     }
-
-
 
     // ==========================
     // 拖拽载荷：判断与读取
     // ==========================
 
-
     private static bool IsAppDrag(
         DragEventArgs e)
     {
 
-
         if(e == null)
             return false;
-
 
         return e.Data.GetDataPresent(
             AppDragFormat);
 
-
     }
-
-
 
     private static AppDragPayload? GetAppDragPayload(
         DragEventArgs e)
     {
 
-
         if(!IsAppDrag(e))
             return null;
-
 
         return e.Data.GetData(
             AppDragFormat) as AppDragPayload;
 
-
     }
-
-
 
     // ==========================
     // Dock 图标：按下就先记下它
     // 用来判定这次拖动是"移动窗口"还是"拖应用"
     // ==========================
-
 
     // 按下的源元素是不是 Dock 图标
     // 图标模板的 DataContext 就是 AppItem
@@ -10913,21 +9092,15 @@ public partial class MainWindow : Window
         object source)
     {
 
-
         FrameworkElement? element =
             source as FrameworkElement;
-
 
         if(element == null)
             return null;
 
-
         return element.DataContext as AppItem;
 
-
     }
-
-
 
     // 这次手势算不算"把 Dock 里的 App 拖出去"
     // 按在图标上 + 往上拖才算
@@ -10939,24 +9112,19 @@ public partial class MainWindow : Window
         double dy)
     {
 
-
         AppItem? app =
             dockDragIconSource;
 
-
         if(app == null)
             return false;
-
 
         // 图标已经不在 Dock 上了就别拖了
 
         if(!AppManager.Apps.Contains(app))
             return false;
 
-
         if(!RequireUpwardDragForApp)
             return true;
-
 
         // 必须是往上（dy 为负）
         // 而且垂直分量不能小于水平分量
@@ -10965,14 +9133,10 @@ public partial class MainWindow : Window
         if(dy >= 0)
             return false;
 
-
         return -dy >=
             Math.Abs(dx);
 
-
     }
-
-
 
     // ==========================
     // 拖拽视觉：跟手的幽灵图标 + Dock 动态让位
@@ -10981,7 +9145,6 @@ public partial class MainWindow : Window
     // 捕获之后每一帧移动都直接进这里
     // 幽灵图标 / 让位 / 挤出 全都跟得上手
     // ==========================
-
 
     // 开始一次带视觉的内部拖拽
     // 返回是否真的开始（已经有一次在跑就不重入）
@@ -10992,40 +9155,30 @@ public partial class MainWindow : Window
         string? path)
     {
 
-
         if(app == null)
             return false;
-
 
         if(appDragActive)
             return false;
 
-
         appDragActive = true;
-
 
         appDragFrom =
             from;
 
-
         appDragItem =
             app;
-
 
         appDragSourcePath =
             string.IsNullOrWhiteSpace(path)
             ? ""
             : path;
 
-
         appDragOverDock = false;
-
 
         appDragInsertIndex = -1;
 
-
         dockMakeWayIndex = -1;
-
 
         // 展板让位那一套：让位槽位 / 落点槽位 / 拖动源槽位 全部复位
         // 展板内部换位要用"拖动源在列表里的槽位"，这里先记下来
@@ -11033,19 +9186,15 @@ public partial class MainWindow : Window
 
         boardMakeWayIndex = -1;
 
-
         boardMakeWaySourceIndex = -1;
 
-
         boardDragInsertIndex = -1;
-
 
         appDragBoardSourceIndex =
             from == AppDragFromBoard
             ? boardApps.IndexOf(
                 app)
             : -1;
-
 
         // 来源槽位：拖动期间半透明
         // 一眼就能看出"这个位置已经腾出来了"
@@ -11057,17 +9206,13 @@ public partial class MainWindow : Window
                 : BoardPanel,
                 app);
 
-
         appDragSourceContainerOpacity = 1;
-
 
         if(appDragSourceContainer != null)
         {
 
-
             appDragSourceContainerOpacity =
                 appDragSourceContainer.Opacity;
-
 
             FadeElement(
                 appDragSourceContainer,
@@ -11076,9 +9221,7 @@ public partial class MainWindow : Window
                 140,
                 EasingMode.EaseOut);
 
-
         }
-
 
         // 跟手的幽灵图标
 
@@ -11086,14 +9229,11 @@ public partial class MainWindow : Window
             app,
             appDragSourceContainer);
 
-
         // 本次手势是拖拽：松手不启动应用
 
         dockDragSuppressClick = true;
 
-
         boardIconDragSuppressClick = true;
-
 
         // 抓住鼠标
         // 抓不住也能跑，只是窗口外松开时收不到松手
@@ -11101,16 +9241,12 @@ public partial class MainWindow : Window
         appDragCaptured =
             Mouse.Capture(this);
 
-
         Mouse.OverrideCursor =
             Cursors.Hand;
 
-
         return true;
 
-
     }
-
 
     // 拖拽过程中的每一帧
     // 只做两件事：幽灵图标跟手 + Dock 落点反馈
@@ -11119,10 +9255,8 @@ public partial class MainWindow : Window
         MouseEventArgs e)
     {
 
-
         if(!appDragActive)
             return;
-
 
         // 松手事件丢了（在窗口外松开等）
         // 这里补一次收尾，免得界面卡在拖拽状态
@@ -11131,24 +9265,18 @@ public partial class MainWindow : Window
             MouseButtonState.Pressed)
         {
 
-
             CancelAppDrag();
-
 
             return;
 
-
         }
-
 
         Point inRoot =
             Mouse.GetPosition(
                 RootGrid);
 
-
         MoveDragGhost(
             inRoot);
-
 
         // Dock 高光跟着鼠标走
         // 拖拽期间 Dock_MouseMove 收不到事件，这里自己算
@@ -11159,7 +9287,6 @@ public partial class MainWindow : Window
                 DockBody,
                 DockDropTolerance);
 
-
         if(overDock)
         {
 
@@ -11167,10 +9294,8 @@ public partial class MainWindow : Window
 
         }
 
-
         appDragOverDock =
             overDock;
-
 
         // 从 Dock 往外拖：越过 Dock 上沿就把展板叫出来接住
 
@@ -11185,7 +9310,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // ==========================
         // Dock 让位（原逻辑一字未改）
         // 只有"展板 → Dock"才需要在 Dock 上让位
@@ -11197,30 +9321,23 @@ public partial class MainWindow : Window
             if(overDock)
             {
 
-
                 appDragInsertIndex =
                     ComputeDockInsertIndex();
 
-
                 ApplyDockMakeWay(
                     appDragInsertIndex);
-
 
             }
             else
             {
 
-
                 appDragInsertIndex = -1;
 
-
                 ClearDockMakeWay(true);
-
 
             }
 
         }
-
 
         // ==========================
         // 展板让位（推挤）
@@ -11233,11 +9350,7 @@ public partial class MainWindow : Window
             inRoot,
             overDock);
 
-
     }
-
-
-
 
     // 展板让位：每一帧按鼠标落点重算一次
     // 落点变了才重新起动画，没变就什么都不做
@@ -11251,7 +9364,6 @@ public partial class MainWindow : Window
         try
         {
 
-
             bool overBoard =
                 isLaunchBoardOpen &&
                 !overDock &&
@@ -11260,94 +9372,72 @@ public partial class MainWindow : Window
                     LaunchBoard,
                     0);
 
-
             if(!overBoard)
             {
 
-
                 boardDragInsertIndex = -1;
-
 
                 ClearBoardMakeWay(true);
 
-
                 return;
 
-
             }
-
 
             // 拖动源在展板里的槽位
             // -1 = 拖动源不在展板里（Dock → 展板，走"新图标插入"规则）
 
             int sourceIndex = -1;
 
-
             if(appDragFrom == AppDragFromBoard)
             {
 
-
                 sourceIndex =
                     appDragBoardSourceIndex;
-
 
                 if(sourceIndex < 0 &&
                    appDragItem != null)
                 {
 
-
                     sourceIndex =
                         boardApps.IndexOf(
                             appDragItem);
 
-
                 }
-
 
             }
 
-
             boardDragInsertIndex =
                 ComputeBoardInsertIndex();
-
 
             ApplyBoardMakeWay(
                 boardDragInsertIndex,
                 sourceIndex);
 
-
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板让位刷新失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
 
     // Dock 里的水凝胶高光跟着鼠标
 
     private void UpdateGlassTargetFromPointer()
     {
 
-
         if(DockBody.ActualWidth <= 0 ||
            DockBody.ActualHeight <= 0)
             return;
 
-
         Point p =
             Mouse.GetPosition(
                 DockBody);
-
 
         glassTarget =
             new Point
@@ -11358,7 +9448,6 @@ public partial class MainWindow : Window
                         1,
                         p.X / DockBody.ActualWidth)),
 
-
                 Math.Max(
                     0,
                     Math.Min(
@@ -11366,9 +9455,7 @@ public partial class MainWindow : Window
                         p.Y / DockBody.ActualHeight))
             );
 
-
     }
-
 
     // 松手：决定这次拖拽的结果
     // 1. 展板 → Dock：按落点插入（满员就挤出末尾）
@@ -11379,38 +9466,30 @@ public partial class MainWindow : Window
     private void EndAppDrag()
     {
 
-
         if(!appDragActive)
             return;
-
 
         AppItem? app =
             appDragItem;
 
-
         string from =
             appDragFrom;
-
 
         string path =
             appDragSourcePath;
 
-
         int index =
             appDragInsertIndex;
-
 
         Point inRoot =
             Mouse.GetPosition(
                 RootGrid);
-
 
         bool overDock =
             IsPointInElement(
                 inRoot,
                 DockBody,
                 DockDropTolerance);
-
 
         bool overBoard =
             isLaunchBoardOpen &&
@@ -11419,16 +9498,13 @@ public partial class MainWindow : Window
                 LaunchBoard,
                 0);
 
-
         bool dropToDock =
             overDock &&
             from == AppDragFromBoard;
 
-
         bool dropToBoard =
             overBoard &&
             from == AppDragFromDock;
-
 
         // 展板内部换位：拖起和落下都在展板里
         // 压在 Dock 上不算（那种情况是"放回 Dock"）
@@ -11438,14 +9514,11 @@ public partial class MainWindow : Window
             !overDock &&
             from == AppDragFromBoard;
 
-
         int boardIndex =
             boardDragInsertIndex;
 
-
         int boardSourceIndex =
             appDragBoardSourceIndex;
-
 
         // 没落在 Dock 上：让位动画收回原状
         // 落在 Dock 上：让位那格正好就是终点的位置
@@ -11457,7 +9530,6 @@ public partial class MainWindow : Window
             ClearDockMakeWay(true);
 
         }
-
 
         // 展板让位不在这里收：
         // 重排 / 插入会让图标基准位置整体改变
@@ -11472,44 +9544,33 @@ public partial class MainWindow : Window
 
         }
 
-
         FinishAppDrag();
-
 
         FadeDragGhostOut();
 
-
         if(dropToDock)
         {
-
 
             DropBoardAppToDockAt(
                 app,
                 path,
                 index);
 
-
             return;
-
 
         }
 
-
         if(dropInsideBoard)
         {
-
 
             DropBoardAppOnBoard(
                 app,
                 boardSourceIndex,
                 boardIndex);
 
-
             return;
 
-
         }
-
 
         if(dropToBoard)
         {
@@ -11520,9 +9581,7 @@ public partial class MainWindow : Window
 
         }
 
-
     }
-
 
     // 意外中断（焦点丢了 / 松手事件丢了）
     // 一切回到原样，什么都不搬
@@ -11530,28 +9589,21 @@ public partial class MainWindow : Window
     private void CancelAppDrag()
     {
 
-
         if(!appDragActive)
             return;
 
-
         ClearDockMakeWay(true);
-
 
         // 展板这一套一起收回（没落进任何区域，数据没动，直接滑回去）
         // 拖动源的不透明度由 FinishAppDrag 负责，这里别碰
 
         ClearBoardMakeWay(true);
 
-
         FinishAppDrag();
-
 
         FadeDragGhostOut();
 
-
     }
-
 
     // 拖拽状态统一复位
     // 注意：清了状态就不再读 appDragXXX 了
@@ -11559,20 +9611,16 @@ public partial class MainWindow : Window
     private void FinishAppDrag()
     {
 
-
         if(appDragCaptured)
         {
 
             Mouse.Capture(null);
 
-
             appDragCaptured = false;
 
         }
 
-
         Mouse.OverrideCursor = null;
-
 
         // 来源槽位恢复不透明
         // （被搬走的那个容器会被回收，动画白跑也无所谓）
@@ -11589,55 +9637,40 @@ public partial class MainWindow : Window
 
         }
 
-
         appDragActive = false;
-
 
         appDragFrom = "";
 
-
         appDragItem = null;
-
 
         appDragSourcePath = "";
 
-
         appDragSourceContainer = null;
-
 
         appDragSourceContainerOpacity = 1;
 
-
         appDragOverDock = false;
 
-
         appDragInsertIndex = -1;
-
 
         // 展板那一套一起复位
 
         appDragBoardSourceIndex = -1;
 
-
         boardDragInsertIndex = -1;
 
-
     }
-
 
     // ==========================
     // 幽灵图标：跟着鼠标走的那个"半透明自己"
     // ==========================
-
 
     private void ShowDragGhost(
         AppItem app,
         FrameworkElement? source)
     {
 
-
         HideDragGhostNow();
-
 
         Grid ghost =
             BuildAppVisual(
@@ -11645,35 +9678,28 @@ public partial class MainWindow : Window
                 DragGhostSize,
                 DragGhostIconSize);
 
-
         ghost.Opacity = 0;
-
 
         // 起手小一点，弹起来更像"被拎起来"
 
         EnsureVisualTransform(
             ghost);
 
-
         ScaleTransform? scale =
             GetVisualScale(
                 ghost);
-
 
         if(scale != null)
         {
 
             scale.ScaleX = 0.62;
 
-
             scale.ScaleY = 0.62;
 
         }
 
-
         appDragGhost =
             ghost;
-
 
         if(DragOverlay != null)
         {
@@ -11683,14 +9709,12 @@ public partial class MainWindow : Window
 
         }
 
-
         // 第一帧就要摆到鼠标下面
         // 不然会先在左上角闪一下
 
         MoveDragGhost(
             Mouse.GetPosition(
                 RootGrid));
-
 
         FadeElement(
             ghost,
@@ -11699,16 +9723,13 @@ public partial class MainWindow : Window
             DragGhostRiseDuration,
             EasingMode.EaseOut);
 
-
         AnimateVisualScale(
             ghost,
             1,
             DragGhostRiseDuration,
             EasingMode.EaseOut);
 
-
     }
-
 
     // 跟手：直接改位移，不走布局，所以每一帧都跟得上
 
@@ -11716,49 +9737,38 @@ public partial class MainWindow : Window
         Point inRoot)
     {
 
-
         if(appDragGhost == null)
             return;
-
 
         TranslateTransform? translate =
             GetVisualTranslate(
                 appDragGhost);
 
-
         if(translate == null)
             return;
-
 
         translate.X =
             inRoot.X -
             DragGhostSize / 2;
 
-
         translate.Y =
             inRoot.Y -
             DragGhostSize / 2;
 
-
     }
-
 
     // 松手：幽灵在原地缩小淡出
 
     private void FadeDragGhostOut()
     {
 
-
         FrameworkElement? ghost =
             appDragGhost;
 
-
         appDragGhost = null;
-
 
         if(ghost == null)
             return;
-
 
         AnimateVisualScale(
             ghost,
@@ -11766,18 +9776,13 @@ public partial class MainWindow : Window
             DragGhostDropDuration,
             EasingMode.EaseOut);
 
-
         FadeAndRemove(
             ghost,
             0,
             DragGhostDropDuration,
             0);
 
-
     }
-
-
-
 
     // 淡出并自己从拖拽层摘掉
     // 用 Completed 回调，不需要定时器
@@ -11790,14 +9795,11 @@ public partial class MainWindow : Window
         double delayMilliseconds)
     {
 
-
         if(element == null)
             return;
 
-
         if(DragOverlay == null)
             return;
-
 
         DoubleAnimation fade =
             new DoubleAnimation
@@ -11806,16 +9808,13 @@ public partial class MainWindow : Window
                 To =
                 to,
 
-
                 BeginTime =
                 TimeSpan.FromMilliseconds(
                     delayMilliseconds),
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     durationMilliseconds),
-
 
                 EasingFunction =
                 new CubicEase
@@ -11826,12 +9825,10 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
-
 
         fade.Completed +=
             delegate
@@ -11848,31 +9845,24 @@ public partial class MainWindow : Window
 
             };
 
-
         element.BeginAnimation(
             UIElement.OpacityProperty,
             fade);
 
-
     }
-
 
     // 立刻清掉幽灵
 
     private void HideDragGhostNow()
     {
 
-
         FrameworkElement? ghost =
             appDragGhost;
 
-
         appDragGhost = null;
-
 
         if(ghost == null)
             return;
-
 
         if(DragOverlay != null &&
            DragOverlay.Children.Contains(ghost))
@@ -11883,9 +9873,7 @@ public partial class MainWindow : Window
 
         }
 
-
     }
-
 
     // ==========================
     // 变换工具：统一的 [缩放 + 位移] 组合
@@ -11894,120 +9882,85 @@ public partial class MainWindow : Window
     // 不触发重新布局，所以每帧改都不会卡
     // ==========================
 
-
     private static TransformGroup EnsureVisualTransform(
         FrameworkElement element)
     {
 
-
         TransformGroup? group =
             element.RenderTransform as TransformGroup;
-
 
         if(group != null &&
            group.Children.Count == 2)
             return group;
 
-
         group =
             new TransformGroup();
-
 
         group.Children.Add(
             new ScaleTransform(1, 1));
 
-
         group.Children.Add(
             new TranslateTransform(0, 0));
-
 
         element.RenderTransformOrigin =
             new Point(0.5, 0.5);
 
-
         element.RenderTransform =
             group;
 
-
         return group;
 
-
     }
-
-
-
 
     private static ScaleTransform? GetVisualScale(
         FrameworkElement element)
     {
 
-
         TransformGroup? group =
             element.RenderTransform as TransformGroup;
-
 
         if(group == null)
             return null;
 
-
         foreach(Transform child in group.Children)
         {
-
 
             ScaleTransform? scale =
                 child as ScaleTransform;
 
-
             if(scale != null)
                 return scale;
 
-
         }
-
 
         return null;
 
-
     }
-
-
-
 
     private static TranslateTransform? GetVisualTranslate(
         FrameworkElement element)
     {
 
-
         TransformGroup? group =
             element.RenderTransform as TransformGroup;
-
 
         if(group == null)
             return null;
 
-
         foreach(Transform child in group.Children)
         {
-
 
             TranslateTransform? translate =
                 child as TranslateTransform;
 
-
             if(translate != null)
                 return translate;
 
-
         }
-
 
         return null;
 
-
     }
-
-
-
 
     // 位移立刻归位
     // 先清掉动画，不然基值会被动画盖住，看不到效果
@@ -12017,29 +9970,21 @@ public partial class MainWindow : Window
         double x)
     {
 
-
         TranslateTransform? translate =
             GetVisualTranslate(
                 element);
 
-
         if(translate == null)
             return;
-
 
         translate.BeginAnimation(
             TranslateTransform.XProperty,
             null);
 
-
         translate.X =
             x;
 
-
     }
-
-
-
 
     private static void AnimateVisualTranslateX(
         FrameworkElement element,
@@ -12047,15 +9992,12 @@ public partial class MainWindow : Window
         double durationMilliseconds)
     {
 
-
         TranslateTransform? translate =
             GetVisualTranslate(
                 element);
 
-
         if(translate == null)
             return;
-
 
         DoubleAnimation slide =
             new DoubleAnimation
@@ -12064,11 +10006,9 @@ public partial class MainWindow : Window
                 To =
                 to,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     durationMilliseconds),
-
 
                 EasingFunction =
                 new CubicEase
@@ -12079,22 +10019,16 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         translate.BeginAnimation(
             TranslateTransform.XProperty,
             slide);
 
-
     }
-
-
-
 
     private static void AnimateVisualScale(
         FrameworkElement element,
@@ -12103,15 +10037,12 @@ public partial class MainWindow : Window
         EasingMode mode)
     {
 
-
         ScaleTransform? scale =
             GetVisualScale(
                 element);
 
-
         if(scale == null)
             return;
-
 
         DoubleAnimation grow =
             new DoubleAnimation
@@ -12120,11 +10051,9 @@ public partial class MainWindow : Window
                 To =
                 to,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     durationMilliseconds),
-
 
                 EasingFunction =
                 new CubicEase
@@ -12135,25 +10064,20 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         scale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             grow);
-
 
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
             grow);
 
-
     }
-
 
     // 位移立刻定位（X / Y 一起）
     // 飞行图标用：从起点直接摆好再起动画
@@ -12164,38 +10088,28 @@ public partial class MainWindow : Window
         double y)
     {
 
-
         TranslateTransform? translate =
             GetVisualTranslate(
                 element);
 
-
         if(translate == null)
             return;
-
 
         translate.BeginAnimation(
             TranslateTransform.XProperty,
             null);
 
-
         translate.BeginAnimation(
             TranslateTransform.YProperty,
             null);
 
-
         translate.X =
             x;
-
 
         translate.Y =
             y;
 
-
     }
-
-
-
 
     // X / Y 一起动
     // 飞行轨迹用
@@ -12208,15 +10122,12 @@ public partial class MainWindow : Window
         EasingMode mode)
     {
 
-
         TranslateTransform? translate =
             GetVisualTranslate(
                 element);
 
-
         if(translate == null)
             return;
-
 
         DoubleAnimation slideX =
             new DoubleAnimation
@@ -12225,11 +10136,9 @@ public partial class MainWindow : Window
                 To =
                 toX,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     durationMilliseconds),
-
 
                 EasingFunction =
                 new CubicEase
@@ -12240,12 +10149,10 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
-
 
         DoubleAnimation slideY =
             new DoubleAnimation
@@ -12254,11 +10161,9 @@ public partial class MainWindow : Window
                 To =
                 toY,
 
-
                 Duration =
                 TimeSpan.FromMilliseconds(
                     durationMilliseconds),
-
 
                 EasingFunction =
                 new CubicEase
@@ -12269,27 +10174,20 @@ public partial class MainWindow : Window
 
                 },
 
-
                 FillBehavior =
                 FillBehavior.HoldEnd
 
             };
 
-
         translate.BeginAnimation(
             TranslateTransform.XProperty,
             slideX);
-
 
         translate.BeginAnimation(
             TranslateTransform.YProperty,
             slideY);
 
-
     }
-
-
-
 
     // 缩放立刻定位
     // 先清动画，不然动画基值会把直接设的值吃掉
@@ -12299,38 +10197,28 @@ public partial class MainWindow : Window
         double scaleValue)
     {
 
-
         ScaleTransform? scale =
             GetVisualScale(
                 element);
 
-
         if(scale == null)
             return;
-
 
         scale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             null);
 
-
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
             null);
 
-
         scale.ScaleX =
             scaleValue;
-
 
         scale.ScaleY =
             scaleValue;
 
-
     }
-
-
-
 
     // ==========================
     // 画一个"应用图标"的视觉
@@ -12338,13 +10226,11 @@ public partial class MainWindow : Window
     // icon 传 null 就只画玻璃底座
     // ==========================
 
-
     private static Grid BuildAppVisual(
         ImageSource? icon,
         double size,
         double iconSize)
     {
-
 
         Grid root =
             new Grid
@@ -12353,12 +10239,10 @@ public partial class MainWindow : Window
                 Width =
                 size,
 
-
                 Height =
                 size
 
             };
-
 
         Border plate =
             new Border
@@ -12367,15 +10251,12 @@ public partial class MainWindow : Window
                 Width =
                 size,
 
-
                 Height =
                 size,
-
 
                 CornerRadius =
                 new CornerRadius(
                     size * 0.32),
-
 
                 Background =
                 new SolidColorBrush(
@@ -12385,10 +10266,8 @@ public partial class MainWindow : Window
                         0xFF,
                         0xFF)),
 
-
                 BorderThickness =
                 new Thickness(1),
-
 
                 BorderBrush =
                 new SolidColorBrush(
@@ -12400,7 +10279,6 @@ public partial class MainWindow : Window
 
             };
 
-
         plate.Effect =
             new DropShadowEffect
             {
@@ -12408,24 +10286,19 @@ public partial class MainWindow : Window
                 BlurRadius =
                 size * 0.3,
 
-
                 ShadowDepth =
                 size * 0.09,
-
 
                 Opacity =
                 0.35
 
             };
 
-
         root.Children.Add(
             plate);
 
-
         if(icon != null)
         {
-
 
             Image image =
                 new Image
@@ -12434,20 +10307,16 @@ public partial class MainWindow : Window
                     Width =
                     iconSize,
 
-
                     Height =
                     iconSize,
 
-
                     Source =
                     icon,
-
 
                     Stretch =
                     Stretch.Uniform
 
                 };
-
 
             // 圆角跟 Dock 里的图标保持一致
 
@@ -12461,26 +10330,18 @@ public partial class MainWindow : Window
                     iconSize * 0.32,
                     iconSize * 0.32);
 
-
             RenderOptions.SetBitmapScalingMode(
                 image,
                 BitmapScalingMode.HighQuality);
 
-
             root.Children.Add(
                 image);
 
-
         }
-
 
         return root;
 
-
     }
-
-
-
 
     // 应用在列表里的槽位（ContentPresenter）
 
@@ -12489,37 +10350,27 @@ public partial class MainWindow : Window
         AppItem? app)
     {
 
-
         if(panel == null ||
            app == null)
             return null;
 
-
         for(int i = 0; i < panel.Items.Count; i++)
         {
-
 
             if(!ReferenceEquals(
                 panel.Items[i],
                 app))
                 continue;
 
-
             return
                 panel.ItemContainerGenerator.ContainerFromIndex(i)
                 as FrameworkElement;
 
-
         }
-
 
         return null;
 
-
     }
-
-
-
 
     // 把槽位里的图标抠出来
     // 幽灵图标要长得跟原图标一模一样
@@ -12528,77 +10379,58 @@ public partial class MainWindow : Window
         FrameworkElement? container)
     {
 
-
         Image? image =
             FindIconImage(
                 container);
-
 
         return
             image == null
             ? null
             : image.Source;
 
-
     }
-
-
-
 
     private static Image? FindIconImage(
         DependencyObject? root)
     {
 
-
         if(root == null)
             return null;
-
 
         int count =
             VisualTreeHelper.GetChildrenCount(
                 root);
 
-
         for(int i = 0; i < count; i++)
         {
-
 
             DependencyObject child =
                 VisualTreeHelper.GetChild(
                     root,
                     i);
 
-
             Image? image =
                 child as Image;
 
-
             if(image != null)
                 return image;
-
 
             Image? found =
                 FindIconImage(
                     child);
 
-
             if(found != null)
                 return found;
 
-
         }
-
 
         return null;
 
-
     }
-
 
     // ==========================
     // 位置换算
     // ==========================
-
 
     // 元素在 RootGrid 坐标系里的矩形
     // 空矩形 = 现在还不能当落点（没布局 / 不可见）
@@ -12607,25 +10439,20 @@ public partial class MainWindow : Window
         FrameworkElement? element)
     {
 
-
         if(element == null)
             return Rect.Empty;
-
 
         if(element.ActualWidth <= 0 ||
            element.ActualHeight <= 0)
             return Rect.Empty;
 
-
         if(!element.IsVisible)
             return Rect.Empty;
-
 
         Point point =
             element.TranslatePoint(
                 new Point(0, 0),
                 RootGrid);
-
 
         return
             new Rect(
@@ -12634,11 +10461,7 @@ public partial class MainWindow : Window
                     element.ActualWidth,
                     element.ActualHeight));
 
-
     }
-
-
-
 
     private bool IsPointInElement(
         Point inRoot,
@@ -12646,15 +10469,12 @@ public partial class MainWindow : Window
         double tolerance)
     {
 
-
         Rect rect =
             GetElementRectInRoot(
                 element);
 
-
         if(rect.IsEmpty)
             return false;
-
 
         if(tolerance > 0)
         {
@@ -12665,16 +10485,11 @@ public partial class MainWindow : Window
 
         }
 
-
         return
             rect.Contains(
                 inRoot);
 
-
     }
-
-
-
 
     // ==========================
     // 落点 → 插入槽位
@@ -12683,23 +10498,18 @@ public partial class MainWindow : Window
     // 这样 Dock 宽度动画进行中也算得准
     // ==========================
 
-
     private int ComputeDockInsertIndex()
     {
-
 
         if(IconPanel == null ||
            IconPanel.ActualWidth <= 0)
             return 0;
 
-
         int count =
             AppManager.Apps.Count;
 
-
         double origin =
             (IconPanel.ActualWidth - count * IconSlotWidth) / 2;
-
 
         double x =
             Mouse.GetPosition(
@@ -12707,19 +10517,15 @@ public partial class MainWindow : Window
             -
             origin;
 
-
         int index =
             (int)Math.Floor(
                 (x + IconSlotWidth / 2) / IconSlotWidth);
 
-
         if(index < 0)
             index = 0;
 
-
         if(index > count)
             index = count;
-
 
         // Dock 满员：插入位最多到最后一个槽位
         // 再往右也还是把末尾那个挤出去
@@ -12733,12 +10539,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return index;
 
-
     }
-
 
     // ==========================
     // 【公共推挤核心】Dock 与展板共用
@@ -12751,7 +10554,6 @@ public partial class MainWindow : Window
     // applyOpacity：要不要顺带复位不透明度
     //             展板不用（拖动源那格是半透明的，不能被盖掉）
     // ==========================
-
 
     private void ApplySlotMakeWay(
         ItemsControl? panel,
@@ -12770,101 +10572,78 @@ public partial class MainWindow : Window
         try
         {
 
-
             if(panel == null ||
                items == null ||
                fromSlots == null ||
                toSlots == null)
                 return;
 
-
             int count =
                 items.Count;
 
-
             for(int i = 0; i < count; i++)
             {
-
 
                 if(i >= fromSlots.Length ||
                    i >= toSlots.Length)
                     break;
 
-
                 AppItem? app =
                     items[i] as AppItem;
 
-
                 if(app == null)
                     continue;
-
 
                 FrameworkElement? container =
                     FindAppContainer(
                         panel,
                         app);
 
-
                 if(container == null)
                     continue;
 
-
                 EnsureVisualTransform(
                     container);
-
 
                 // 槽位序号 → 行列 → 位移量
                 // 展板拐行时，位移里天然带着上下方向的斜线
 
                 double offsetX = 0;
 
-
                 double offsetY = 0;
-
 
                 if(columns > 0)
                 {
 
-
                     int fromRow =
                         fromSlots[i] / columns;
-
 
                     int fromColumn =
                         fromSlots[i] % columns;
 
-
                     int toRow =
                         toSlots[i] / columns;
-
 
                     int toColumn =
                         toSlots[i] % columns;
 
-
                     offsetX =
                         (toColumn - fromColumn) * pitchX;
 
-
                     offsetY =
                         (toRow - fromRow) * pitchY;
-
 
                 }
                 else
                 {
 
-
                     offsetX =
                         (toSlots[i] - fromSlots[i]) * pitchX;
-
 
                     offsetY =
                         (toSlots[i] - fromSlots[i]) * pitchY;
 
-
                 }
-
 
                 AnimateVisualTranslateXY(
                     container,
@@ -12873,10 +10652,8 @@ public partial class MainWindow : Window
                     durationMilliseconds,
                     EasingMode.EaseOut);
 
-
                 if(!applyOpacity)
                     continue;
-
 
                 FadeElement(
                     container,
@@ -12887,32 +10664,25 @@ public partial class MainWindow : Window
                     140,
                     EasingMode.EaseOut);
 
-
             }
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "让位动画失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
 
     // 让位收回：图标滑回自己的槽位
     // animate=false 用在"数据马上要重排"的场合：
     // 那种情况容器基准位置会变，瞬间清零反而看不出跳变
     // restoreOpacity：要不要把不透明度一起复位
-
 
     private void ClearSlotMakeWay(
         ItemsControl? panel,
@@ -12925,45 +10695,35 @@ public partial class MainWindow : Window
         try
         {
 
-
             if(panel == null ||
                items == null)
                 return;
 
-
             int count =
                 items.Count;
-
 
             for(int i = 0; i < count; i++)
             {
 
-
                 AppItem? app =
                     items[i] as AppItem;
 
-
                 if(app == null)
                     continue;
-
 
                 FrameworkElement? container =
                     FindAppContainer(
                         panel,
                         app);
 
-
                 if(container == null)
                     continue;
-
 
                 EnsureVisualTransform(
                     container);
 
-
                 if(animate)
                 {
-
 
                     AnimateVisualTranslateXY(
                         container,
@@ -12972,24 +10732,19 @@ public partial class MainWindow : Window
                         durationMilliseconds,
                         EasingMode.EaseOut);
 
-
                 }
                 else
                 {
-
 
                     SetVisualTranslatePosition(
                         container,
                         0,
                         0);
 
-
                 }
-
 
                 if(!restoreOpacity)
                     continue;
-
 
                 FadeElement(
                     container,
@@ -12998,28 +10753,20 @@ public partial class MainWindow : Window
                     140,
                     EasingMode.EaseOut);
 
-
             }
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "让位归位失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     // ==========================
     // Dock 让位（make way）
@@ -13028,15 +10775,12 @@ public partial class MainWindow : Window
     // 不触发重新布局，所以能一边跟手一边动
     // ==========================
 
-
     private void ApplyDockMakeWay(
         int insertIndex)
     {
 
-
         if(insertIndex < 0)
             return;
-
 
         // 落点没变就不重新起动画
         // 否则每一帧都会重置一次动画，看起来是抖的
@@ -13044,14 +10788,11 @@ public partial class MainWindow : Window
         if(dockMakeWayIndex == insertIndex)
             return;
 
-
         dockMakeWayIndex =
             insertIndex;
 
-
         int count =
             AppManager.Apps.Count;
-
 
         // 让位规则（和原来一字未改）：
         //   插入位之后的图标整体右移一格
@@ -13061,26 +10802,20 @@ public partial class MainWindow : Window
         int[] fromSlots =
             new int[count];
 
-
         int[] toSlots =
             new int[count];
-
 
         for(int i = 0; i < count; i++)
         {
 
-
             fromSlots[i] = i;
-
 
             toSlots[i] =
                 i >= insertIndex
                 ? i + 1
                 : i;
 
-
         }
-
 
         // 满员时被挤出去的正好是末尾那一个
         // 先淡下去，预告它要让位
@@ -13100,11 +10835,7 @@ public partial class MainWindow : Window
             0.18,
             true);
 
-
     }
-
-
-
 
     // 让位收回：图标滑回原来的槽位
     // animate=false 用在"马上要重建列表"的场合
@@ -13114,13 +10845,10 @@ public partial class MainWindow : Window
         bool animate)
     {
 
-
         if(dockMakeWayIndex < 0)
             return;
 
-
         dockMakeWayIndex = -1;
-
 
         // 交给公共推挤核心：位移清零 + 不透明度复位
 
@@ -13131,11 +10859,7 @@ public partial class MainWindow : Window
             DockMakeWayDuration,
             true);
 
-
     }
-
-
-
 
     // ==========================
     // 展板让位（网格推挤，和 Dock 共用同一个核心）
@@ -13148,7 +10872,6 @@ public partial class MainWindow : Window
     // 松手那一刻才真正重排 + 回写 JSON
     // ==========================
 
-
     // 展板一行能放几个槽位
     // 槽位间距 BoardSlotPitch（图标 80 + 左右各 20 外边距）
 
@@ -13158,10 +10881,8 @@ public partial class MainWindow : Window
         try
         {
 
-
             if(BoardPanel == null)
                 return 1;
-
 
             // 优先用视口宽度：和展板分页用的是同一个口径
             // （BoardPanel 是居中的 WrapPanel，图标少的时候
@@ -13174,43 +10895,32 @@ public partial class MainWindow : Window
                 ? BoardScroll.ViewportWidth
                 : BoardPanel.ActualWidth;
 
-
             if(width <= 0)
                 return 1;
-
 
             int columns =
                 (int)Math.Floor(
                     width /
                     BoardSlotPitch);
 
-
             return columns < 1
                    ? 1
                    : columns;
 
-
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板槽位数计算失败: "
                 +
                 ex.Message);
 
-
             return 1;
-
 
         }
 
-
     }
-
-
-
 
     // 鼠标落点 → 展板插入槽位（0 ~ boardApps.Count）
     // 全部用 BoardPanel 自己的坐标算，滚动过也不会错位
@@ -13222,92 +10932,70 @@ public partial class MainWindow : Window
         try
         {
 
-
             int count =
                 boardApps.Count;
 
-
             if(count == 0)
                 return 0;
-
 
             if(BoardPanel == null ||
                BoardPanel.ActualWidth <= 0 ||
                BoardPanel.ActualHeight <= 0)
                 return 0;
 
-
             int columns =
                 ComputeBoardColumns();
-
 
             Point point =
                 Mouse.GetPosition(
                     BoardPanel);
-
 
             int column =
                 (int)Math.Floor(
                     point.X /
                     BoardSlotPitch);
 
-
             int row =
                 (int)Math.Floor(
                     point.Y /
                     BoardSlotPitch);
 
-
             if(column < 0)
                 column = 0;
-
 
             if(column > columns - 1)
                 column = columns - 1;
 
-
             if(row < 0)
                 row = 0;
 
-
             int index =
                 row * columns + column;
-
 
             // 最后一行没填满时，落在空位上也当作"放到末尾"
 
             if(index > count)
                 index = count;
 
-
             if(index < 0)
                 index = 0;
 
-
             return index;
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板落点计算失败: "
                 +
                 ex.Message);
 
-
             return boardApps.Count;
-
 
         }
 
-
     }
-
-
-
 
     // 展板让位：把"当前槽位 → 目标槽位"交给公共推挤核心
     // sourceIndex >= 0：展板内部换位（拖动源那一格原地不动，幽灵代表它）
@@ -13321,10 +11009,8 @@ public partial class MainWindow : Window
         try
         {
 
-
             if(insertIndex < 0)
                 return;
-
 
             // 落点没变就不重新起动画
             // 否则每一帧都会重置一次动画，看起来是抖的
@@ -13333,60 +11019,45 @@ public partial class MainWindow : Window
                boardMakeWaySourceIndex == sourceIndex)
                 return;
 
-
             boardMakeWayIndex =
                 insertIndex;
-
 
             boardMakeWaySourceIndex =
                 sourceIndex;
 
-
             int count =
                 boardApps.Count;
-
 
             if(count <= 0)
                 return;
 
-
             int columns =
                 ComputeBoardColumns();
-
 
             int[] fromSlots =
                 new int[count];
 
-
             int[] toSlots =
                 new int[count];
-
 
             for(int i = 0; i < count; i++)
             {
 
-
                 fromSlots[i] = i;
-
 
                 toSlots[i] = i;
 
-
                 if(sourceIndex < 0)
                 {
-
 
                     // 新图标插入：落点及之后的整体后移一格
 
                     if(i >= insertIndex)
                         toSlots[i] = i + 1;
 
-
                     continue;
 
-
                 }
-
 
                 // 展板内部换位：
                 //   拖动源那一格原地不动（鼠标下面就是它的幽灵）
@@ -13394,7 +11065,6 @@ public partial class MainWindow : Window
 
                 if(i == sourceIndex)
                     continue;
-
 
                 if(i > sourceIndex &&
                    i <= insertIndex)
@@ -13411,9 +11081,7 @@ public partial class MainWindow : Window
 
                 }
 
-
             }
-
 
             ApplySlotMakeWay(
                 BoardPanel,
@@ -13428,25 +11096,18 @@ public partial class MainWindow : Window
                 1,
                 false);
 
-
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板让位失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     // 展板让位收回
     // 不碰不透明度：拖动源那一格是半透明的，不能被盖掉
@@ -13458,13 +11119,10 @@ public partial class MainWindow : Window
         try
         {
 
-
             if(boardMakeWayIndex < 0)
                 return;
 
-
             boardMakeWayIndex = -1;
-
 
             ClearSlotMakeWay(
                 BoardPanel,
@@ -13473,25 +11131,18 @@ public partial class MainWindow : Window
                 BoardMakeWayDuration,
                 false);
 
-
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板让位收回失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     // ==========================
     // 展板落位收尾
@@ -13500,38 +11151,29 @@ public partial class MainWindow : Window
     // 让位是渲染层位移，基准位置变了就得重算
     // ==========================
 
-
     private void SettleBoardIconLayout()
     {
 
         try
         {
 
-
             Dispatcher.BeginInvoke(
                 DispatcherPriority.Loaded,
                 new Action(
                     SettleBoardIconLayoutNow));
 
-
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板收尾失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     private void SettleBoardIconLayoutNow()
     {
@@ -13539,35 +11181,26 @@ public partial class MainWindow : Window
         try
         {
 
-
             // 数据已经挪完，容器基准位置跟着变了
             // 这时候瞬间清零看不出跳变，反而最干净
             // （清零后再重排会闪一下，顺序绝不能反）
 
             ClearBoardMakeWay(false);
 
-
             AnimateBoardSlotArrival();
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板收尾失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     // 新落进展板的那一格：小一点 + 半透明 → 原尺寸 + 不透明
     // 和 Dock 的入位动画一个套路
@@ -13578,45 +11211,35 @@ public partial class MainWindow : Window
         try
         {
 
-
             if(boardArrivalIndex < 0)
                 return;
-
 
             int index =
                 boardArrivalIndex;
 
-
             boardArrivalIndex = -1;
-
 
             if(index >= boardApps.Count)
                 return;
 
-
             if(BoardPanel == null)
                 return;
-
 
             // 容器是布局阶段生成的
             // 这里已经排在 Loaded 之后，再补一次布局保险
 
             BoardPanel.UpdateLayout();
 
-
             FrameworkElement? container =
                 FindAppContainer(
                     BoardPanel,
                     boardApps[index]);
 
-
             if(container == null)
                 return;
 
-
             EnsureVisualTransform(
                 container);
-
 
             // 起手：小一点 + 透明
 
@@ -13624,17 +11247,14 @@ public partial class MainWindow : Window
                 container,
                 0.35);
 
-
             SetVisualTranslatePosition(
                 container,
                 0,
                 0);
 
-
             SetVisualScaleNow(
                 container,
                 0.72);
-
 
             // 收进槽位
 
@@ -13645,7 +11265,6 @@ public partial class MainWindow : Window
                 BoardSettleDuration,
                 EasingMode.EaseOut);
 
-
             AnimateVisualTranslateXY(
                 container,
                 0,
@@ -13653,32 +11272,24 @@ public partial class MainWindow : Window
                 BoardSettleDuration,
                 EasingMode.EaseOut);
 
-
             AnimateVisualScale(
                 container,
                 1,
                 BoardSettleDuration,
                 EasingMode.EaseOut);
 
-
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板入位动画失败: "
                 +
                 ex.Message);
 
-
         }
 
-
     }
-
-
-
 
     // 立刻设不透明度
     // 让位期间要精确控制，不走动画
@@ -13688,22 +11299,17 @@ public partial class MainWindow : Window
         double opacity)
     {
 
-
         if(element == null)
             return;
-
 
         element.BeginAnimation(
             UIElement.OpacityProperty,
             null);
 
-
         element.Opacity =
             opacity;
 
-
     }
-
 
     // ==========================
     // 新图标入位
@@ -13711,21 +11317,15 @@ public partial class MainWindow : Window
     // 排到 Loaded 优先级，正好在布局之后跑
     // ==========================
 
-
     private void SettleDockIconLayout()
     {
-
 
         Dispatcher.BeginInvoke(
             DispatcherPriority.Loaded,
             new Action(
                 AnimateDockSlotArrival));
 
-
     }
-
-
-
 
     // 新落位的那一格：从偏右一点滑进来
     // 其余槽位在容器重建后就天然在最终位置了
@@ -13733,45 +11333,35 @@ public partial class MainWindow : Window
     private void AnimateDockSlotArrival()
     {
 
-
         int index =
             dockArrivalIndex;
 
-
         dockArrivalIndex = -1;
-
 
         if(index < 0)
             return;
 
-
         if(index >= AppManager.Apps.Count)
             return;
 
-
         if(IconPanel == null)
             return;
-
 
         // 容器是布局阶段生成的
         // 这里已经排在 Loaded 之后，再补一次布局保险
 
         IconPanel.UpdateLayout();
 
-
         FrameworkElement? container =
             FindAppContainer(
                 IconPanel,
                 AppManager.Apps[index]);
 
-
         if(container == null)
             return;
 
-
         EnsureVisualTransform(
             container);
-
 
         // 起手：偏右 + 小一点 + 透明
 
@@ -13779,17 +11369,14 @@ public partial class MainWindow : Window
             container,
             0);
 
-
         SetVisualTranslatePosition(
             container,
             IconSlotWidth * 0.55,
             0);
 
-
         SetVisualScaleNow(
             container,
             0.72);
-
 
         // 收进槽位
 
@@ -13800,7 +11387,6 @@ public partial class MainWindow : Window
             DockSettleDuration,
             EasingMode.EaseOut);
 
-
         AnimateVisualTranslateXY(
             container,
             0,
@@ -13808,18 +11394,13 @@ public partial class MainWindow : Window
             DockSettleDuration,
             EasingMode.EaseOut);
 
-
         AnimateVisualScale(
             container,
             1,
             DockSettleDuration,
             EasingMode.EaseOut);
 
-
     }
-
-
-
 
     // 收纳盒的入盒点
     // 展板开着就飞展板，没开就飞"展板按钮"
@@ -13828,17 +11409,14 @@ public partial class MainWindow : Window
     private Point? GetBoardEntryPoint()
     {
 
-
         Rect rect =
             GetElementRectInRoot(
                 isLaunchBoardOpen
                 ? LaunchBoard
                 : null);
 
-
         if(!rect.IsEmpty)
         {
-
 
             // 展板下沿偏里一点：看着像"收进盒子"
             // 而不是穿过整个展板再消失
@@ -13848,29 +11426,21 @@ public partial class MainWindow : Window
                     rect.X + rect.Width / 2,
                     rect.Y + rect.Height - rect.Height * 0.18);
 
-
         }
-
 
         Rect button =
             GetElementRectInRoot(
                 LaunchButton);
 
-
         if(button.IsEmpty)
             return null;
-
 
         return
             new Point(
                 button.X + button.Width / 2,
                 button.Y + button.Height / 2);
 
-
     }
-
-
-
 
     // ==========================
     // 挤出动画
@@ -13879,25 +11449,20 @@ public partial class MainWindow : Window
     // 数据上它早就进收纳盒了，这里只补视觉
     // ==========================
 
-
     private void PlayDockEjectFlight(
         ImageSource? icon,
         FrameworkElement? fromContainer)
     {
 
-
         if(DragOverlay == null)
             return;
-
 
         Rect from =
             GetElementRectInRoot(
                 fromContainer);
 
-
         if(from.IsEmpty)
             return;
-
 
         Grid flyer =
             BuildAppVisual(
@@ -13905,38 +11470,30 @@ public partial class MainWindow : Window
                 DockIconVisualSize,
                 DockIconVisualIconSize);
 
-
         EnsureVisualTransform(
             flyer);
 
-
         DragOverlay.Children.Add(
             flyer);
-
 
         double startX =
             from.X +
             (from.Width - DockIconVisualSize) / 2;
 
-
         double startY =
             from.Y +
             (from.Height - DockIconVisualSize) / 2;
-
 
         SetVisualTranslatePosition(
             flyer,
             startX,
             startY);
 
-
         Point? target =
             GetBoardEntryPoint();
 
-
         if(target == null)
         {
-
 
             // 展板看不见，原地缩小淡出
 
@@ -13946,29 +11503,23 @@ public partial class MainWindow : Window
                 DockEjectDuration,
                 EasingMode.EaseOut);
 
-
             FadeAndRemove(
                 flyer,
                 0,
                 DockEjectDuration,
                 0);
 
-
             return;
 
-
         }
-
 
         double endX =
             target.Value.X -
             DockIconVisualSize / 2;
 
-
         double endY =
             target.Value.Y -
             DockIconVisualSize / 2;
-
 
         // 飞过去 + 变小
         // 淡出晚一点起步，让人看清它去哪了
@@ -13980,13 +11531,11 @@ public partial class MainWindow : Window
             DockEjectDuration,
             EasingMode.EaseInOut);
 
-
         AnimateVisualScale(
             flyer,
             0.42,
             DockEjectDuration,
             EasingMode.EaseOut);
-
 
         FadeAndRemove(
             flyer,
@@ -13994,11 +11543,7 @@ public partial class MainWindow : Window
             DockEjectDuration * 0.5,
             DockEjectDuration * 0.5);
 
-
     }
-
-
-
 
     // ==========================
     // 展板 → Dock：按落点插进去
@@ -14008,26 +11553,21 @@ public partial class MainWindow : Window
     // 3. 被挤出的那个飞回收纳盒，纯视觉
     // ==========================
 
-
     private void DropBoardAppToDockAt(
         AppItem? app,
         string? path,
         int insertIndex)
     {
 
-
         if(app == null)
             return;
-
 
         int boardIndex =
             boardApps.IndexOf(
                 app);
 
-
         if(boardIndex < 0)
             return;
-
 
         // 放回 Dock 要的是原始文件路径
 
@@ -14036,32 +11576,24 @@ public partial class MainWindow : Window
             ? ""
             : path;
 
-
         if(!IsBoardAcceptable(source) &&
            boardIndex < boardSourcePaths.Count)
         {
 
-
             source =
                 boardSourcePaths[boardIndex];
 
-
         }
-
 
         if(!IsBoardAcceptable(source))
         {
 
-
             ShowBoardStatus(
                 "找不到这个应用的原始路径，放不回 Dock");
 
-
             return;
 
-
         }
-
 
         // Dock 满员：先确认末尾那个能进收纳盒
         // 进不去就整个放弃，不能让应用凭空消失
@@ -14072,21 +11604,16 @@ public partial class MainWindow : Window
             ? AppManager.Apps[AppManager.Apps.Count - 1]
             : null;
 
-
         if(eject != null &&
            !IsBoardAcceptable(eject.LaunchPath))
         {
 
-
             ShowBoardStatus(
                 "Dock 已满，末尾的应用存不进收纳盒");
 
-
             return;
 
-
         }
-
 
         // 被挤出的那个：记住它的槽位和图标
         // 列表一刷新这两个引用就没了
@@ -14098,11 +11625,9 @@ public partial class MainWindow : Window
                 IconPanel,
                 eject);
 
-
         ImageSource? ejectIcon =
             FindAppIconSource(
                 ejectContainer);
-
 
         // 让位是渲染层位移
         // 数据一变容器就重建，先把它清干净
@@ -14110,43 +11635,33 @@ public partial class MainWindow : Window
         ClearDockMakeWay(
             false);
 
-
         // 新图标进 Dock
         // AddApp 会重新生成 AppItem 并落盘
 
         int before =
             AppManager.Apps.Count;
 
-
         AddAppToDock(
             source);
-
 
         if(AppManager.Apps.Count <= before)
         {
 
-
             ShowBoardStatus(
                 "Dock 里已经有这个应用了");
 
-
             return;
 
-
         }
-
 
         int last =
             AppManager.Apps.Count - 1;
 
-
         if(insertIndex < 0)
             insertIndex = 0;
 
-
         if(insertIndex > last)
             insertIndex = last;
-
 
         // 挪到落点槽位
         // 后面的图标自然整体右移一格
@@ -14155,10 +11670,8 @@ public partial class MainWindow : Window
             last,
             insertIndex);
 
-
         dockArrivalIndex =
             insertIndex;
-
 
         // 被挤出的那个本尊先隐身
         // 后面交给飞行的替身，不会同时看到两个
@@ -14168,86 +11681,63 @@ public partial class MainWindow : Window
                 ejectContainer,
                 0);
 
-
         if(eject == null)
         {
-
 
             // 没满员：数量变了，宽度要跟着动
 
             DockStorage.Save();
 
-
         }
         else
         {
-
 
             // 末尾那个进收纳盒（先放后摘，不会丢）
 
             if(!BoardHasLaunchPath(eject.LaunchPath))
             {
 
-
                 boardApps.Add(eject);
-
 
                 boardSourcePaths.Add(eject.LaunchPath);
 
-
             }
 
-
             AppManager.RemoveApp(eject);
-
 
             PlayDockEjectFlight(
                 ejectIcon,
                 ejectContainer);
 
-
         }
-
 
         // 收纳盒里摘掉它，交给 Dock
 
         boardApps.RemoveAt(
             boardIndex);
 
-
         if(boardIndex < boardSourcePaths.Count)
         {
-
 
             boardSourcePaths.RemoveAt(
                 boardIndex);
 
-
         }
-
 
         SaveBoardApps();
 
-
         RefreshIcons();
-
 
         ShowDock();
 
-
         SettleDockIconLayout();
-
 
         ShowBoardStatus(
             "已放回 Dock："
             +
             app.Name);
 
-
     }
-
-
-
 
     // ==========================
     // Dock 自动补位
@@ -14256,45 +11746,35 @@ public partial class MainWindow : Window
     // 补成功了会顺带刷新 + 落位动画
     // ==========================
 
-
     private void RefillDockFromBoard()
     {
 
-
         if(AppManager.Apps.Count >= DockCapacity)
             return;
-
 
         for(int i = 0;
             i < boardApps.Count;
             i++)
         {
 
-
             AppItem candidate =
                 boardApps[i];
-
 
             string source =
                 i < boardSourcePaths.Count
                 ? boardSourcePaths[i]
                 : "";
 
-
             if(!IsBoardAcceptable(source))
             {
-
 
                 source =
                     candidate.LaunchPath;
 
-
             }
-
 
             if(!IsBoardAcceptable(source))
                 continue;
-
 
             // 先试着加进 Dock
             // 加不进去（重复 / 认不出来）就换下一个
@@ -14303,70 +11783,51 @@ public partial class MainWindow : Window
             int before =
                 AppManager.Apps.Count;
 
-
             AddAppToDock(
                 source);
 
-
             if(AppManager.Apps.Count <= before)
                 continue;
-
 
             // 进 Dock 成功，收纳盒里摘掉它
 
             boardApps.RemoveAt(
                 i);
 
-
             if(i < boardSourcePaths.Count)
             {
-
 
                 boardSourcePaths.RemoveAt(
                     i);
 
-
             }
 
-
             SaveBoardApps();
-
 
             dockArrivalIndex =
                 AppManager.Apps.Count - 1;
 
-
             RefreshIcons();
-
 
             ShowDock();
 
-
             SettleDockIconLayout();
-
 
             ShowBoardStatus(
                 "已从展板补位："
                 +
                 candidate.Name);
 
-
             return;
-
 
         }
 
-
     }
-
-
-
 
     // ==========================
     // 展板图标：拖动判定
     // 按住图标拖出展板 = 放回 Dock
     // ==========================
-
 
     // 任意一次左键按下
     // 先把展板的拖动状态清干净
@@ -14377,7 +11838,6 @@ public partial class MainWindow : Window
         MouseButtonEventArgs e)
     {
 
-
         // 上一次手势可能被系统打断（丢了捕获 / 焦点切走）
         // 新的按下说明旧手势已经结束
         // 先把残留的拖拽状态收干净，免得幽灵卡在屏幕上
@@ -14385,12 +11845,9 @@ public partial class MainWindow : Window
         if(appDragActive)
             CancelAppDrag();
 
-
         boardDragArmed = false;
 
-
         boardDragStarted = false;
-
 
         // 一次新的按下 = 上一次手势已经结束
         // 拖动后的"抑制启动"标记到这里就该失效
@@ -14399,10 +11856,7 @@ public partial class MainWindow : Window
 
         boardIconDragSuppressClick = false;
 
-
     }
-
-
 
     // 展板图标按下：记住是哪一个
 
@@ -14411,9 +11865,7 @@ public partial class MainWindow : Window
         MouseButtonEventArgs e)
     {
 
-
         boardIconDragSuppressClick = false;
-
 
         // 批量模式：点击图标只切换选中状态
         // 这里不武装拖动，避免把“选择”误拖成排序 / 跨栏移动
@@ -14432,17 +11884,13 @@ public partial class MainWindow : Window
 
         }
 
-
         boardDragSource =
             GetBoardApp(sender);
-
 
         boardDragArmed =
             boardDragSource != null;
 
-
         boardDragStarted = false;
-
 
         // 屏幕坐标：展板弹出时窗口矩形会变
 
@@ -14451,10 +11899,7 @@ public partial class MainWindow : Window
                 e.GetPosition(
                     this));
 
-
     }
-
-
 
     // 展板上的移动
     // 超过系统阈值就当拖动，交给 DoDragDrop
@@ -14465,10 +11910,8 @@ public partial class MainWindow : Window
         MouseEventArgs e)
     {
 
-
         if(!boardDragArmed)
             return;
-
 
         if(e.LeftButton !=
             MouseButtonState.Pressed)
@@ -14480,31 +11923,25 @@ public partial class MainWindow : Window
 
         }
 
-
         AppItem? app =
             boardDragSource;
-
 
         if(boardDragStarted ||
            app == null)
             return;
-
 
         Point now =
             PointToScreen(
                 e.GetPosition(
                     this));
 
-
         double dx =
             now.X -
             boardDragStartPoint.X;
 
-
         double dy =
             now.Y -
             boardDragStartPoint.Y;
-
 
         // 没超过系统阈值：还是点击
         // 交给展板图标的左键启动
@@ -14519,28 +11956,22 @@ public partial class MainWindow : Window
 
         }
 
-
         boardDragStarted = true;
 
-
         boardDragArmed = false;
-
 
         // 本次手势是拖动
         // 松手后不再启动应用
 
         boardIconDragSuppressClick = true;
 
-
         // 拖出展板时要用的原始文件路径
 
         string path =
             "";
 
-
         int index =
             boardApps.IndexOf(app);
-
 
         if(index >= 0 &&
            index < boardSourcePaths.Count)
@@ -14551,23 +11982,17 @@ public partial class MainWindow : Window
 
         }
 
-
         StartAppDragVisual(
             app,
             AppDragFromBoard,
             path);
 
-
         boardDragStarted = false;
-
 
     }
 
-
-
     private void RefreshIcons()
     {
-
 
         // Dock 要重建了：正显示的气泡立刻收掉
         // 图标被删 / 被挪走时 MouseLeave 不一定来
@@ -14575,42 +12000,23 @@ public partial class MainWindow : Window
 
         DismissIconTip();
 
-
         IconPanel.ItemsSource = null;
-
-
 
         IconPanel.ItemsSource =
             AppManager.Apps;
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     // ==========================
     // 左键打开
     // ==========================
-
 
     private void Icon_Click(
         object sender,
         MouseButtonEventArgs e)
     {
 
-
         e.Handled = true;
-
 
         // 刚刚发生的是拖动
         // 本次松手不启动应用
@@ -14620,52 +12026,21 @@ public partial class MainWindow : Window
 
             dockDragSuppressClick = false;
 
-
             return;
 
         }
 
-
-
-
-
-
-
         FrameworkElement element =
             sender as FrameworkElement;
-
-
-
-
-
-
 
         if(element == null)
             return;
 
-
-
-
-
-
-
         AppItem app =
             element.DataContext as AppItem;
 
-
-
-
-
-
-
         if(app == null)
             return;
-
-
-
-
-
-
 
         // 统一交给 Windows 外壳启动
         // 不判断后缀：.txt 用记事本 / .pdf 用阅读器 / 文件夹用资源管理器 / .url 用浏览器 / .exe 直接运行
@@ -14673,77 +12048,30 @@ public partial class MainWindow : Window
         OpenByShell(
             app.LaunchPath);
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     // ==========================
     // 右键删除
     // ==========================
-
 
     private void Icon_Delete(
         object sender,
         MouseButtonEventArgs e)
     {
 
-
         e.Handled = true;
-
-
-
-
-
-
 
         FrameworkElement element =
             sender as FrameworkElement;
 
-
-
-
-
-
-
         if(element == null)
             return;
-
-
-
-
-
-
 
         AppItem app =
             element.DataContext as AppItem;
 
-
-
-
-
-
-
         if(app == null)
             return;
-
-
-
-
-
-
-
-
 
         // 【本次修复】弹框前打标记、弹完清标记
         // Dock 图标右键同样会弹确认框，也会抢走焦点
@@ -14772,13 +12100,6 @@ public partial class MainWindow : Window
 
         }
 
-
-
-
-
-
-
-
         if(result ==
             MessageBoxResult.Yes)
         {
@@ -14791,110 +12112,52 @@ public partial class MainWindow : Window
             if(!TryMoveBackToDesktop(app))
                 return;
 
-
             AppManager.RemoveApp(app);
 
-
-
             RefreshIcons();
-
-
 
             // 空出来的位置：从收纳盒自动补一个进来
             // 补位成功会自己再刷一次图标 + 做落位动画
 
             RefillDockFromBoard();
 
-
         }
-
-
-
-
-
-
 
         ShowDock();
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     // ==========================
     // 图标放大
     // ==========================
-
 
     private void Icon_MouseEnter(
         object sender,
         MouseEventArgs e)
     {
 
-
         Border border =
             sender as Border;
 
-
-
-
-
-
-
         if(border == null)
             return;
-
-
-
-
-
-
 
         ScaleTransform scale =
             new ScaleTransform(
                 1,
                 1);
 
-
-
-
-
-
-
         border.RenderTransform =
             scale;
-
-
-
-
-
-
 
         DoubleAnimation animation =
             new DoubleAnimation
             {
 
-
                 To = 1.25,
-
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(180),
-
-
-
-
 
                 EasingFunction =
                 new CubicEase
@@ -14905,102 +12168,45 @@ public partial class MainWindow : Window
 
                 }
 
-
-
             };
-
-
-
-
-
-
 
         scale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             animation);
 
-
-
-
-
-
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
             animation);
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     private void Icon_MouseLeave(
         object sender,
         MouseEventArgs e)
     {
 
-
         Border border =
             sender as Border;
 
-
-
-
-
-
         if(border == null)
             return;
-
-
-
-
-
-
 
         ScaleTransform scale =
             new ScaleTransform(
                 1.25,
                 1.25);
 
-
-
-
-
-
-
         border.RenderTransform =
             scale;
-
-
-
-
-
-
 
         DoubleAnimation animation =
             new DoubleAnimation
             {
 
-
                 To = 1,
-
-
 
                 Duration =
                 TimeSpan.FromMilliseconds(180),
-
-
-
-
 
                 EasingFunction =
                 new CubicEase
@@ -15011,33 +12217,17 @@ public partial class MainWindow : Window
 
                 }
 
-
-
             };
-
-
-
-
-
-
 
         scale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             animation);
 
-
-
-
-
-
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
             animation);
 
-
-
     }
-
 
     // ==========================
     // 图标悬停名称气泡（自定义 ToolTip）
@@ -15046,23 +12236,19 @@ public partial class MainWindow : Window
     // 不用 WPF 默认 ToolTip：外观、动画、延迟全部自己控制
     // ==========================
 
-
     // 悬停多久才弹出气泡(毫秒)
     // 鼠标快速划过时根本来不及弹，所以不会闪
 
     private const double IconTipShowDelay = 500;
-
 
     // 气泡刚刚还亮着时，滑到隔壁图标只等这么久(毫秒)
     // 既跟手，又不会疯狂闪烁
 
     private const double IconTipSwitchDelay = 140;
 
-
     // 距上一次点亮气泡多久算“气泡还亮着”(毫秒)
 
     private const double IconTipChainWindow = 1500;
-
 
     // 淡入 / 淡出时长(毫秒)
 
@@ -15070,28 +12256,23 @@ public partial class MainWindow : Window
 
     private const double IconTipFadeOutDuration = 120;
 
-
     // 气泡与图标之间的空隙(像素)
 
     private const double IconTipGap = 9;
 
-
     // 气泡离窗口边缘的安全距离(像素)
 
     private const double IconTipEdge = 4;
-
 
     // 气泡宽度的设计上限（和 XAML 里 MaxWidth="320" 对应）
     // XAML 读不到的时候用这个兜底
 
     private const double IconTipDefaultMaxWidth = 320;
 
-
     // 为了"绝对居中"最多能把气泡收多窄
     // 比这还窄就读不出字了：宁可退回设计上限，让后面的左右夹兜底
 
     private const double IconTipMinWidth = 170;
-
 
     // 设计上限的缓存值：只从 XAML 读一次
     // 后面每次都从这个基准往下限
@@ -15099,27 +12280,22 @@ public partial class MainWindow : Window
 
     private double iconTipBaseMaxWidth = -1;
 
-
     // 延迟计时器
     // MouseEnter 开始计时，MouseLeave 立刻取消
 
     private DispatcherTimer? iconTipTimer = null;
 
-
     // 正在等待 / 正在显示气泡的那个图标
 
     private FrameworkElement? iconTipTarget = null;
-
 
     // 上一次真正把气泡点亮的时刻
 
     private DateTime iconTipLastShown = DateTime.MinValue;
 
-
     // 气泡当前是否亮着
 
     private bool iconTipVisible = false;
-
 
     // 气泡的“代”号：每显示一次 +1
     // 淡出动画结束时要对比它
@@ -15127,13 +12303,10 @@ public partial class MainWindow : Window
 
     private int iconTipGeneration = 0;
 
-
     // 已经为哪一代排过"显示之后再对一次位"
     // 每代只排一次，重复调用不会排一堆回调
 
     private int iconTipResyncGeneration = -1;
-
-
 
     // ==========================
     // Dock 图标悬停入口
@@ -15150,13 +12323,10 @@ public partial class MainWindow : Window
             sender,
             e);
 
-
         QueueIconTip(
             sender);
 
     }
-
-
 
     private void Icon_MouseLeaveWithTip(
         object sender,
@@ -15166,14 +12336,11 @@ public partial class MainWindow : Window
         HideIconTip(
             sender);
 
-
         Icon_MouseLeave(
             sender,
             e);
 
     }
-
-
 
     // ==========================
     // 展板图标悬停入口
@@ -15189,7 +12356,6 @@ public partial class MainWindow : Window
             sender,
             e);
 
-
         // 批量模式下不弹应用名称气泡
         // 鼠标是用来勾选的，气泡会挡住右上角的选择标记
 
@@ -15203,8 +12369,6 @@ public partial class MainWindow : Window
 
     }
 
-
-
     private void BoardIcon_MouseLeaveWithTip(
         object sender,
         MouseEventArgs e)
@@ -15213,14 +12377,11 @@ public partial class MainWindow : Window
         HideIconTip(
             sender);
 
-
         BoardIcon_MouseLeave(
             sender,
             e);
 
     }
-
-
 
     // ==========================
     // 排一个气泡：先等延迟
@@ -15234,10 +12395,8 @@ public partial class MainWindow : Window
         FrameworkElement? element =
             sender as FrameworkElement;
 
-
         if(element == null)
             return;
-
 
         // 没名字又没路径：没东西可显示，不弹
 
@@ -15247,27 +12406,21 @@ public partial class MainWindow : Window
             HideIconTip(
                 sender);
 
-
             return;
 
         }
 
-
         EnsureIconTipTimer();
-
 
         if(iconTipTimer == null)
             return;
-
 
         // 换图标：上一个撤销，计时器从头开始计
 
         iconTipTimer.Stop();
 
-
         iconTipTarget =
             element;
-
 
         // 气泡刚还亮着：只等一小会儿，跟手
         // 隔了很久：老老实实等满 0.5 秒
@@ -15278,19 +12431,15 @@ public partial class MainWindow : Window
             TimeSpan.FromMilliseconds(
                 IconTipChainWindow);
 
-
         iconTipTimer.Interval =
             TimeSpan.FromMilliseconds(
                 chained
                 ? IconTipSwitchDelay
                 : IconTipShowDelay);
 
-
         iconTipTimer.Start();
 
     }
-
-
 
     private void EnsureIconTipTimer()
     {
@@ -15298,19 +12447,15 @@ public partial class MainWindow : Window
         if(iconTipTimer != null)
             return;
 
-
         iconTipTimer =
             new DispatcherTimer(
                 DispatcherPriority.Normal,
                 Dispatcher);
 
-
         iconTipTimer.Tick +=
             IconTipTimer_Tick;
 
     }
-
-
 
     private void StopIconTipTimer()
     {
@@ -15318,12 +12463,9 @@ public partial class MainWindow : Window
         if(iconTipTimer == null)
             return;
 
-
         iconTipTimer.Stop();
 
     }
-
-
 
     // ==========================
     // 延迟到点：再确认一次鼠标确实还停在图标上
@@ -15336,14 +12478,11 @@ public partial class MainWindow : Window
 
         StopIconTipTimer();
 
-
         FrameworkElement? target =
             iconTipTarget;
 
-
         if(target == null)
             return;
-
 
         // 图标已经没了（收起圆 / 翻页 / 被删掉）
         // 或者鼠标已经划走：不弹
@@ -15355,11 +12494,9 @@ public partial class MainWindow : Window
             iconTipTarget =
                 null;
 
-
             return;
 
         }
-
 
         // 正按着鼠标拖 Dock：别弹
 
@@ -15370,19 +12507,14 @@ public partial class MainWindow : Window
             iconTipTarget =
                 null;
 
-
             return;
 
         }
-
 
         ShowIconTip(
             target);
 
     }
-
-
-
 
     // ==========================
     // 鼠标离开：还没弹就取消，已经弹了就淡出
@@ -15394,10 +12526,8 @@ public partial class MainWindow : Window
 
         StopIconTipTimer();
 
-
         FrameworkElement? element =
             sender as FrameworkElement;
-
 
         // 鼠标只是从图标滑到隔壁图标：
         // 交给下一个图标的 QueueIconTip 接管，这里什么都不动
@@ -15412,20 +12542,15 @@ public partial class MainWindow : Window
 
         }
 
-
         iconTipTarget =
             null;
-
 
         if(!iconTipVisible)
             return;
 
-
         StartIconTipFadeOut();
 
     }
-
-
 
     // ==========================
     // 真正把气泡点亮
@@ -15440,7 +12565,6 @@ public partial class MainWindow : Window
             GetIconTipText(
                 target);
 
-
         // 没东西可显示：不弹
 
         if(text.Length == 0)
@@ -15449,20 +12573,16 @@ public partial class MainWindow : Window
             iconTipTarget =
                 null;
 
-
             return;
 
         }
 
-
         iconTipTarget =
             target;
-
 
         if(IconTipText != null)
             IconTipText.Text =
                 text;
-
 
         // 每次换字都重量一次
         // Measure 之后 DesiredSize 立刻就是新的
@@ -15474,14 +12594,11 @@ public partial class MainWindow : Window
         MeasureIconTipForTarget(
             target);
 
-
         PositionIconTip(
             target);
 
-
         iconTipVisible =
             true;
-
 
         // 每点亮一次换一代
         // 上一次淡出的收尾回调看到代号变了会自己放弃
@@ -15489,13 +12606,10 @@ public partial class MainWindow : Window
 
         iconTipGeneration++;
 
-
         iconTipLastShown =
             DateTime.UtcNow;
 
-
         StartIconTipFadeIn();
-
 
         // ==========================
         // 首次悬停错位修复：显示之后再对一次位
@@ -15511,8 +12625,6 @@ public partial class MainWindow : Window
             target);
 
     }
-
-
 
     // ==========================
     // 显示完之后再对一次位（首次悬停错位的修复）
@@ -15532,10 +12644,8 @@ public partial class MainWindow : Window
         if(target == null)
             return;
 
-
         int generation =
             iconTipGeneration;
-
 
         // 这一代已经排过就不用再排
 
@@ -15543,10 +12653,8 @@ public partial class MainWindow : Window
            generation)
             return;
 
-
         iconTipResyncGeneration =
             generation;
-
 
         Dispatcher.BeginInvoke(
             DispatcherPriority.Render,
@@ -15561,26 +12669,21 @@ public partial class MainWindow : Window
                        iconTipGeneration)
                         return;
 
-
                     if(!iconTipVisible)
                         return;
-
 
                     if(!ReferenceEquals(
                         iconTipTarget,
                         target))
                         return;
 
-
                     if(!target.IsVisible)
                         return;
-
 
                     // 先强制排版，再按真实宽高重新居中
 
                     MeasureIconTipForTarget(
                         target);
-
 
                     PositionIconTip(
                         target);
@@ -15588,8 +12691,6 @@ public partial class MainWindow : Window
                 }));
 
     }
-
-
 
     // ==========================
     // 气泡排版完成：真实宽高到手的这一刻
@@ -15608,21 +12709,16 @@ public partial class MainWindow : Window
         if(!iconTipVisible)
             return;
 
-
         FrameworkElement? target =
             iconTipTarget;
 
-
         if(target == null)
             return;
-
 
         QueueIconTipResync(
             target);
 
     }
-
-
 
     // ==========================
     // 把气泡摆到图标正上方居中
@@ -15643,7 +12739,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 用真实宽高：
         // 排版跑完就是 ActualWidth / ActualHeight，
         // 万一还没排（Actual 还是 0）才退回 DesiredSize
@@ -15651,10 +12746,8 @@ public partial class MainWindow : Window
         double tipWidth =
             GetIconTipRealWidth();
 
-
         double tipHeight =
             GetIconTipRealHeight();
-
 
         // 量不出来就先不摆，免得闪到左上角
 
@@ -15666,19 +12759,15 @@ public partial class MainWindow : Window
 
         }
 
-
         double iconWidth =
             target.ActualWidth;
-
 
         double iconHeight =
             target.ActualHeight;
 
-
         if(iconWidth <= 0 ||
            iconHeight <= 0)
             return;
-
 
         // 图标在整窗坐标系里的矩形：取对角线两个角
         // 悬停放大时拿到的是放大后的真实外框
@@ -15690,7 +12779,6 @@ public partial class MainWindow : Window
                     0),
                 IconTipLayer);
 
-
         Point? bottomRight =
             target.TranslatePoint(
                 new Point(
@@ -15698,17 +12786,14 @@ public partial class MainWindow : Window
                     iconHeight),
                 IconTipLayer);
 
-
         if(topLeft == null ||
            bottomRight == null)
             return;
-
 
         Rect iconRect =
             new Rect(
                 topLeft.Value,
                 bottomRight.Value);
-
 
         // 默认：正上方、水平绝对居中
         // 居中线 = 图标水平中心：x = 图标中心 - 气泡宽 / 2
@@ -15721,25 +12806,21 @@ public partial class MainWindow : Window
             GetIconTipTargetCenterX(
                 target);
 
-
         if(iconCenterX <= 0)
             iconCenterX =
                 iconRect.Left +
                 (iconRect.Width / 2);
-
 
         double x =
             Math.Round(
                 iconCenterX -
                 (tipWidth / 2));
 
-
         double y =
             Math.Round(
                 iconRect.Top -
                 IconTipGap -
                 tipHeight);
-
 
         // 上面放不下：翻到图标下面
 
@@ -15750,7 +12831,6 @@ public partial class MainWindow : Window
             double below =
                 iconRect.Bottom +
                 IconTipGap;
-
 
             // 下面也挤不下就别翻了
             // 宁可压在图标上方，也不要盖住图标本身
@@ -15766,7 +12846,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 左右夹住，不越界
         // 气泡层宽度读不到（还没排版）就先不夹：
         // 硬夹会按"层宽 = 0"来算，把气泡顶到最左边，
@@ -15775,29 +12854,24 @@ public partial class MainWindow : Window
         double layerWidth =
             GetIconTipLayerWidth();
 
-
         if(layerWidth > 0)
         {
 
             double minX =
                 IconTipEdge;
 
-
             double maxX =
                 layerWidth -
                 tipWidth -
                 IconTipEdge;
 
-
             if(maxX < minX)
                 maxX =
                     minX;
 
-
             if(x > maxX)
                 x =
                     maxX;
-
 
             if(x < minX)
                 x =
@@ -15805,19 +12879,15 @@ public partial class MainWindow : Window
 
         }
 
-
         Canvas.SetLeft(
             IconTip,
             x);
-
 
         Canvas.SetTop(
             IconTip,
             y);
 
     }
-
-
 
     // ==========================
     // 窗口顶部的安全高度
@@ -15831,16 +12901,12 @@ public partial class MainWindow : Window
         double margin =
             IconTipEdge;
 
-
         if(Top <= 0)
             margin += 10;
-
 
         return margin;
 
     }
-
-
 
     // ==========================
     // 气泡限宽：保证"绝对居中"一定摆得下
@@ -15860,7 +12926,6 @@ public partial class MainWindow : Window
         if(IconTip == null)
             return;
 
-
         // 设计上限只从 XAML 读一次，后面都从这个基准算
 
         if(iconTipBaseMaxWidth <= 0)
@@ -15868,7 +12933,6 @@ public partial class MainWindow : Window
 
             double design =
                 IconTip.MaxWidth;
-
 
             iconTipBaseMaxWidth =
                 (double.IsNaN(design) ||
@@ -15879,19 +12943,15 @@ public partial class MainWindow : Window
 
         }
 
-
         double limit =
             iconTipBaseMaxWidth;
-
 
         double centerX =
             GetIconTipTargetCenterX(
                 target);
 
-
         double layerAvailWidth =
             GetIconTipLayerWidth();
-
 
         if(centerX > 0 &&
            layerAvailWidth > 0)
@@ -15900,23 +12960,19 @@ public partial class MainWindow : Window
             double layerWidth =
                 layerAvailWidth;
 
-
             double leftRoom =
                 centerX -
                 IconTipEdge;
-
 
             double rightRoom =
                 layerWidth -
                 IconTipEdge -
                 centerX;
 
-
             double room =
                 Math.Min(
                     leftRoom,
                     rightRoom);
-
 
             if(room > 0 &&
                (room * 2) < limit)
@@ -15929,7 +12985,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 收得太狠就读不出字了：
         // 宁可让它偏一点，也不能只剩省略号
 
@@ -15937,16 +12992,13 @@ public partial class MainWindow : Window
             limit =
                 iconTipBaseMaxWidth;
 
-
         IconTip.MaxWidth =
             limit;
-
 
         IconTip.Measure(
             new Size(
                 double.PositiveInfinity,
                 double.PositiveInfinity));
-
 
         // ==========================
         // 关键修复：显示之前，先把这一帧的排版跑完
@@ -15961,7 +13013,6 @@ public partial class MainWindow : Window
         IconTip.UpdateLayout();
 
     }
-
 
     // ==========================
     // 图标水平中心（气泡层坐标系）
@@ -15979,14 +13030,11 @@ public partial class MainWindow : Window
            IconTipLayer == null)
             return 0;
 
-
         double width =
             target.ActualWidth;
 
-
         if(width <= 0)
             return 0;
-
 
         try
         {
@@ -15997,7 +13045,6 @@ public partial class MainWindow : Window
                         width / 2,
                         0),
                     IconTipLayer);
-
 
             return center.X;
 
@@ -16010,14 +13057,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return 0;
 
         }
 
     }
-
-
 
     // ==========================
     // 气泡的真实宽度 / 高度
@@ -16033,10 +13077,8 @@ public partial class MainWindow : Window
         if(IconTip == null)
             return 0;
 
-
         double width =
             IconTip.ActualWidth;
-
 
         if(double.IsNaN(width) ||
            width <= 0)
@@ -16047,17 +13089,13 @@ public partial class MainWindow : Window
 
         }
 
-
         if(double.IsNaN(width) ||
            width <= 0)
             return 0;
 
-
         return width;
 
     }
-
-
 
     private double GetIconTipRealHeight()
     {
@@ -16065,10 +13103,8 @@ public partial class MainWindow : Window
         if(IconTip == null)
             return 0;
 
-
         double height =
             IconTip.ActualHeight;
-
 
         if(double.IsNaN(height) ||
            height <= 0)
@@ -16079,17 +13115,13 @@ public partial class MainWindow : Window
 
         }
 
-
         if(double.IsNaN(height) ||
            height <= 0)
             return 0;
 
-
         return height;
 
     }
-
-
 
     // ==========================
     // 气泡层的真实宽度
@@ -16106,17 +13138,13 @@ public partial class MainWindow : Window
            IconTipLayer.ActualWidth > 0)
             return IconTipLayer.ActualWidth;
 
-
         if(RootGrid != null &&
            RootGrid.ActualWidth > 0)
             return RootGrid.ActualWidth;
 
-
         return 0;
 
     }
-
-
 
     // ==========================
     // 淡入：透明度 0 → 1，加一点点放大
@@ -16130,10 +13158,8 @@ public partial class MainWindow : Window
             TimeSpan.FromMilliseconds(
                 IconTipFadeInDuration);
 
-
         double from =
             IconTip.Opacity;
-
 
         if(from >= 0.99)
         {
@@ -16144,7 +13170,6 @@ public partial class MainWindow : Window
             IconTip.BeginAnimation(
                 UIElement.OpacityProperty,
                 null);
-
 
             IconTip.Opacity =
                 1;
@@ -16159,7 +13184,6 @@ public partial class MainWindow : Window
                     1,
                     span);
 
-
             fade.EasingFunction =
                 new CubicEase
                 {
@@ -16169,13 +13193,11 @@ public partial class MainWindow : Window
 
                 };
 
-
             IconTip.BeginAnimation(
                 UIElement.OpacityProperty,
                 fade);
 
         }
-
 
         // 缩放跟着一起长回来
 
@@ -16188,7 +13210,6 @@ public partial class MainWindow : Window
                     1,
                     span);
 
-
             grow.EasingFunction =
                 new CubicEase
                 {
@@ -16198,11 +13219,9 @@ public partial class MainWindow : Window
 
                 };
 
-
             IconTipScale.BeginAnimation(
                 ScaleTransform.ScaleXProperty,
                 grow);
-
 
             IconTipScale.BeginAnimation(
                 ScaleTransform.ScaleYProperty,
@@ -16211,8 +13230,6 @@ public partial class MainWindow : Window
         }
 
     }
-
-
 
     // ==========================
     // 淡出：动画跑完才真正收掉
@@ -16224,14 +13241,12 @@ public partial class MainWindow : Window
         int generation =
             iconTipGeneration;
 
-
         DoubleAnimation fade =
             new DoubleAnimation(
                 1,
                 0,
                 TimeSpan.FromMilliseconds(
                     IconTipFadeOutDuration));
-
 
         fade.EasingFunction =
             new CubicEase
@@ -16242,7 +13257,6 @@ public partial class MainWindow : Window
 
             };
 
-
         fade.Completed +=
             (s, e) =>
             {
@@ -16252,14 +13266,11 @@ public partial class MainWindow : Window
 
             };
 
-
         IconTip.BeginAnimation(
             UIElement.OpacityProperty,
             fade);
 
     }
-
-
 
     // ==========================
     // 淡出收尾
@@ -16278,26 +13289,20 @@ public partial class MainWindow : Window
            iconTipGeneration)
             return;
 
-
         iconTipVisible =
             false;
 
-
         if(IconTip == null)
             return;
-
 
         IconTip.BeginAnimation(
             UIElement.OpacityProperty,
             null);
 
-
         IconTip.Opacity =
             0;
 
     }
-
-
 
     // ==========================
     // 立刻收掉气泡：收起圆、翻页、点别处都调它
@@ -16308,36 +13313,28 @@ public partial class MainWindow : Window
 
         StopIconTipTimer();
 
-
         iconTipTarget =
             null;
 
-
         iconTipVisible =
             false;
-
 
         // 这一代作废
         // 还在跑的淡出收尾回调看到代号变了会自己放弃
 
         iconTipGeneration++;
 
-
         if(IconTip == null)
             return;
-
 
         IconTip.BeginAnimation(
             UIElement.OpacityProperty,
             null);
 
-
         IconTip.Opacity =
             0;
 
     }
-
-
 
     // 展板里滚轮翻页时气泡必须马上消失
     // 否则它会僵在原地
@@ -16350,8 +13347,6 @@ public partial class MainWindow : Window
         DismissIconTip();
 
     }
-
-
 
     // ==========================
     // 气泡里写什么字
@@ -16383,11 +13378,9 @@ public partial class MainWindow : Window
                 GetDisplayName(
                     app.LaunchPath);
 
-
             if(display.Length > 0 &&
                ContainsIconTipChinese(display))
                 return display;
-
 
             // 2) 系统给的友好名字（可能是英文，但比文件名像人话）
 
@@ -16396,10 +13389,8 @@ public partial class MainWindow : Window
                     GetIconTipFriendlyName(
                         app.LaunchPath));
 
-
             if(friendly.Length > 0)
                 return friendly;
-
 
             // 3) AppManager 给的名字（AppX / 本地化名字）
 
@@ -16407,28 +13398,22 @@ public partial class MainWindow : Window
                 (app.Name ??
                  "").Trim();
 
-
             if(name.Length > 0)
                 return name;
-
 
             // 4) 最后才是文件名兜底
 
             if(display.Length > 0)
                 return display;
 
-
             return (app.LaunchPath ??
                     "").Trim();
 
         }
 
-
         return "";
 
     }
-
-
 
     // ==========================
     // 悬停气泡的"人话名字"
@@ -16451,11 +13436,9 @@ public partial class MainWindow : Window
     private static readonly object iconTipNameCacheLock =
         new object();
 
-
     private static readonly Dictionary<string,string> iconTipNameCache =
         new Dictionary<string,string>(
             StringComparer.OrdinalIgnoreCase);
-
 
     private static string GetIconTipFriendlyName(
         string? path)
@@ -16464,10 +13447,8 @@ public partial class MainWindow : Window
         string key =
             (path ?? "").Trim();
 
-
         if(key.Length == 0)
             return "";
-
 
         lock(iconTipNameCacheLock)
         {
@@ -16483,11 +13464,9 @@ public partial class MainWindow : Window
 
         }
 
-
         string name =
             ResolveIconTipFriendlyName(
                 key);
-
 
         lock(iconTipNameCacheLock)
         {
@@ -16497,11 +13476,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return name;
 
     }
-
 
     private static string ResolveIconTipFriendlyName(
         string path)
@@ -16516,15 +13493,12 @@ public partial class MainWindow : Window
                !Directory.Exists(path))
                 return "";
 
-
             List<string> candidates =
                 new List<string>();
-
 
             string extension =
                 Path.GetExtension(
                     path);
-
 
             if(extension.Equals(
                 ".lnk",
@@ -16534,12 +13508,10 @@ public partial class MainWindow : Window
                 string friendly;
                 string target;
 
-
                 ReadIconTipShortcutInfo(
                     path,
                     out friendly,
                     out target);
-
 
                 // 1. 快捷方式自己的友好名称（Description）
                 //    很多安装程序根本不写，这一步经常是空的
@@ -16547,7 +13519,6 @@ public partial class MainWindow : Window
                 AddIconTipCandidate(
                     candidates,
                     friendly);
-
 
                 // 2. 快捷方式自己的文件名（去掉 .lnk）
                 //    中文快捷方式（微信.lnk）靠这一步就拿得到"微信"，
@@ -16558,7 +13529,6 @@ public partial class MainWindow : Window
                     Path.GetFileNameWithoutExtension(
                         path));
 
-
                 // 3. 快捷方式在资源管理器里显示的名字
                 //    安装程序写出来的 .lnk 通常就是本地化名字
 
@@ -16566,7 +13536,6 @@ public partial class MainWindow : Window
                     candidates,
                     GetIconTipShellDisplayName(
                         path));
-
 
                 if(!string.IsNullOrWhiteSpace(target))
                 {
@@ -16578,7 +13547,6 @@ public partial class MainWindow : Window
                         candidates,
                         GetIconTipFileDescription(
                             target));
-
 
                     // 5. 目标程序在资源管理器里显示的名字
 
@@ -16601,7 +13569,6 @@ public partial class MainWindow : Window
                     GetIconTipFileDescription(
                         path));
 
-
                 // .exe / 无扩展名这种值得再问两处：
                 //   系统里有没有指向这个程序的中文快捷方式
                 //   资源管理器里的显示名
@@ -16621,7 +13588,6 @@ public partial class MainWindow : Window
                         GetIconTipNameFromShortcuts(
                             path));
 
-
                     // 3. 程序在资源管理器里显示的名字
 
                     AddIconTipCandidate(
@@ -16633,14 +13599,12 @@ public partial class MainWindow : Window
 
             }
 
-
             // 兜底：文件名本身（去掉扩展名）
 
             AddIconTipCandidate(
                 candidates,
                 Path.GetFileNameWithoutExtension(
                     path));
-
 
             return PickIconTipName(
                 candidates);
@@ -16654,14 +13618,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return "";
 
         }
 
     }
-
-
 
     // ==========================
     // 资源管理器里的"显示名"
@@ -16682,10 +13643,8 @@ public partial class MainWindow : Window
             if(string.IsNullOrWhiteSpace(path))
                 return "";
 
-
             IconTipShellFileInfo info =
                 new IconTipShellFileInfo();
-
 
             IntPtr handle =
                 SHGetFileInfoForIconTip(
@@ -16696,10 +13655,8 @@ public partial class MainWindow : Window
                         typeof(IconTipShellFileInfo)),
                     IconTipShgfiDisplayName);
 
-
             if(handle == IntPtr.Zero)
                 return "";
-
 
             return (info.szDisplayName ??
                     "").Trim();
@@ -16713,13 +13670,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return "";
 
         }
 
     }
-
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct IconTipShellFileInfo
@@ -16739,11 +13694,9 @@ public partial class MainWindow : Window
 
     }
 
-
     // SHGFI_DISPLAYNAME = 0x00000200
 
     private const uint IconTipShgfiDisplayName = 0x00000200;
-
 
     // 名字用 EntryPoint 显式指向 SHGetFileInfoW：
     // 既避免和上面图标提取用的那个 SHGetFileInfo 重名，
@@ -16759,8 +13712,6 @@ public partial class MainWindow : Window
         ref IconTipShellFileInfo psfi,
         uint cbFileInfo,
         uint uFlags);
-
-
 
     // ==========================
     // 文件描述 / 产品名
@@ -16781,20 +13732,16 @@ public partial class MainWindow : Window
                !File.Exists(path))
                 return "";
 
-
             FileVersionInfo info =
                 FileVersionInfo.GetVersionInfo(
                     path);
-
 
             string text =
                 (info.FileDescription ??
                  "").Trim();
 
-
             if(text.Length > 0)
                 return text;
-
 
             // 文件描述没有：退一步用产品名
             // 有些程序的产品名才是给人看的名字
@@ -16811,13 +13758,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return "";
 
         }
 
     }
-
 
     // ==========================
     // 读 .lnk：友好名称 + 目标路径
@@ -16838,10 +13783,8 @@ public partial class MainWindow : Window
         friendlyName = "";
         targetPath = "";
 
-
         object? shell = null;
         object? shortcut = null;
-
 
         try
         {
@@ -16850,19 +13793,15 @@ public partial class MainWindow : Window
                 Type.GetTypeFromProgID(
                     "WScript.Shell");
 
-
             if(shellType == null)
                 return;
-
 
             shell =
                 Activator.CreateInstance(
                     shellType);
 
-
             if(shell == null)
                 return;
-
 
             shortcut =
                 shellType.InvokeMember(
@@ -16875,14 +13814,11 @@ public partial class MainWindow : Window
                         shortcutPath
                     });
 
-
             if(shortcut == null)
                 return;
 
-
             Type shortcutType =
                 shortcut.GetType();
-
 
             object? friendly =
                 shortcutType.InvokeMember(
@@ -16892,11 +13828,9 @@ public partial class MainWindow : Window
                     shortcut,
                     null);
 
-
             friendlyName =
                 (friendly as string ??
                  "").Trim();
-
 
             object? target =
                 shortcutType.InvokeMember(
@@ -16905,7 +13839,6 @@ public partial class MainWindow : Window
                     null,
                     shortcut,
                     null);
-
 
             targetPath =
                 (target as string ??
@@ -16927,14 +13860,12 @@ public partial class MainWindow : Window
             ReleaseIconTipComObject(
                 shortcut);
 
-
             ReleaseIconTipComObject(
                 shell);
 
         }
 
     }
-
 
     private static void ReleaseIconTipComObject(
         object? comObject)
@@ -16959,8 +13890,6 @@ public partial class MainWindow : Window
 
     }
 
-
-
     private static void AddIconTipCandidate(
         List<string> candidates,
         string? value)
@@ -16970,16 +13899,13 @@ public partial class MainWindow : Window
             (value ??
              "").Trim();
 
-
         if(text.Length == 0)
             return;
-
 
         candidates.Add(
             text);
 
     }
-
 
     // .exe / .com / .msc / 没后缀（可能是文件夹）
     // 这几种才值得问资源管理器的显示名
@@ -16990,7 +13916,6 @@ public partial class MainWindow : Window
 
         if(extension.Length == 0)
             return true;
-
 
         return
             extension.Equals(
@@ -17006,7 +13931,6 @@ public partial class MainWindow : Window
                 StringComparison.OrdinalIgnoreCase);
 
     }
-
 
     // ==========================
     // 从候选里挑一个名字
@@ -17026,13 +13950,11 @@ public partial class MainWindow : Window
                 (candidates[i] ??
                  "").Trim();
 
-
             if(text.Length > 0 &&
                ContainsIconTipChinese(text))
                 return text;
 
         }
-
 
         for(int i = 0; i < candidates.Count; i++)
         {
@@ -17041,17 +13963,14 @@ public partial class MainWindow : Window
                 (candidates[i] ??
                  "").Trim();
 
-
             if(text.Length > 0)
                 return text;
 
         }
 
-
         return "";
 
     }
-
 
     // 汉字判断：CJK 统一表意文字 4E00-9FFF + 扩展 A 3400-4DBF
     // 不判断标点，够用了
@@ -17063,13 +13982,11 @@ public partial class MainWindow : Window
         if(string.IsNullOrEmpty(text))
             return false;
 
-
         for(int i = 0; i < text.Length; i++)
         {
 
             char c =
                 text[i];
-
 
             if((c >= 0x4E00 && c <= 0x9FFF) ||
                (c >= 0x3400 && c <= 0x4DBF))
@@ -17077,12 +13994,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return false;
 
     }
-
-
 
     // ==========================
     // 顺着"中文快捷方式"把中文名捞回来
@@ -17102,17 +14016,14 @@ public partial class MainWindow : Window
     private static readonly object iconTipShortcutNameCacheLock =
         new object();
 
-
     private static readonly Dictionary<string,string> iconTipShortcutNameCache =
         new Dictionary<string,string>(
             StringComparer.OrdinalIgnoreCase);
-
 
     // 一次最多看多少个 .lnk
     // 防止极端机器上目录巨大拖慢第一次悬停
 
     private const int IconTipShortcutScanLimit = 600;
-
 
     // 去哪儿找中文快捷方式
     // 顺序 = 优先级：开始菜单（安装程序写的官方名字）在前，
@@ -17141,7 +14052,6 @@ public partial class MainWindow : Window
         ShortcutStoreDir
     };
 
-
     // 拿不到就返回空串：调用方继续用后面的候选
 
     private static string GetIconTipNameFromShortcuts(
@@ -17155,14 +14065,12 @@ public partial class MainWindow : Window
                 (targetPath ??
                  "").Trim();
 
-
             // 只对真实存在的文件做这件事
             // 文件夹 / AppX 的虚拟 ID 一律不碰
 
             if(target.Length == 0 ||
                !File.Exists(target))
                 return "";
-
 
             lock(iconTipShortcutNameCacheLock)
             {
@@ -17175,11 +14083,9 @@ public partial class MainWindow : Window
 
             }
 
-
             string found =
                 ScanIconTipShortcuts(
                     target);
-
 
             lock(iconTipShortcutNameCacheLock)
             {
@@ -17188,7 +14094,6 @@ public partial class MainWindow : Window
                     found;
 
             }
-
 
             return found;
 
@@ -17201,14 +14106,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return "";
 
         }
 
     }
-
-
 
     private static string ScanIconTipShortcuts(
         string targetPath)
@@ -17218,9 +14120,7 @@ public partial class MainWindow : Window
             TrimIconTipQuotes(
                 targetPath);
 
-
         int scanned = 0;
-
 
         for(int d = 0; d < IconTipShortcutSearchDirs.Length; d++)
         {
@@ -17228,20 +14128,16 @@ public partial class MainWindow : Window
             string dir =
                 IconTipShortcutSearchDirs[d];
 
-
             if(string.IsNullOrWhiteSpace(dir))
                 continue;
 
-
             string[] files;
-
 
             try
             {
 
                 if(!Directory.Exists(dir))
                     continue;
-
 
                 files =
                     Directory.GetFiles(
@@ -17260,11 +14156,9 @@ public partial class MainWindow : Window
                     +
                     ex.Message);
 
-
                 continue;
 
             }
-
 
             for(int i = 0; i < files.Length; i++)
             {
@@ -17272,16 +14166,12 @@ public partial class MainWindow : Window
                 if(scanned >= IconTipShortcutScanLimit)
                     return "";
 
-
                 scanned++;
-
 
                 string file =
                     files[i];
 
-
                 string stem;
-
 
                 try
                 {
@@ -17298,7 +14188,6 @@ public partial class MainWindow : Window
 
                 }
 
-
                 // 先看名字：名字里没中文的直接跳过
                 // 省掉绝大多数 COM 调用
 
@@ -17306,28 +14195,23 @@ public partial class MainWindow : Window
                    !ContainsIconTipChinese(stem))
                     continue;
 
-
                 // 卸载 / 帮助 / 说明 这类不是应用名字
 
                 if(IsIconTipNoiseShortcutName(stem))
                     continue;
 
-
                 string friendly;
                 string target;
-
 
                 ReadIconTipShortcutInfo(
                     file,
                     out friendly,
                     out target);
 
-
                 if(!IsIconTipSameTargetAlias(
                     target,
                     wanted))
                     continue;
-
 
                 // 名字带中文 + 目标就是它：中文名到手
                 // 快捷方式自己写了很短的中文描述就优先用它，
@@ -17340,7 +14224,6 @@ public partial class MainWindow : Window
                     ? friendly
                     : stem;
 
-
                 return StripIconTipShortcutSuffix(
                     picked);
 
@@ -17348,11 +14231,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return "";
 
     }
-
 
     // 快捷方式目标路径比对：
     // 去掉可能带上的引号、去掉首尾空白、大小写不敏感
@@ -17370,11 +14251,9 @@ public partial class MainWindow : Window
                     shortcutTarget ??
                     "");
 
-
             if(a.Length == 0 ||
                wanted.Length == 0)
                 return false;
-
 
             return string.Equals(
                 a,
@@ -17391,7 +14270,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private static string TrimIconTipQuotes(
         string? value)
     {
@@ -17399,7 +14277,6 @@ public partial class MainWindow : Window
         string text =
             (value ??
              "").Trim();
-
 
         if(text.Length >= 2 &&
            text.StartsWith(
@@ -17412,11 +14289,9 @@ public partial class MainWindow : Window
                 1,
                 text.Length - 2).Trim();
 
-
         return text;
 
     }
-
 
     // 卸载、帮助、说明、官网…… 这些不是应用名
 
@@ -17440,7 +14315,6 @@ public partial class MainWindow : Window
             "升级"
         };
 
-
         for(int i = 0; i < noise.Length; i++)
         {
 
@@ -17451,22 +14325,17 @@ public partial class MainWindow : Window
 
         }
 
-
         return false;
 
     }
 
-
-
     // 点击空白区域
     // ==========================
-
 
     private void Dock_MouseDown(
         object sender,
         MouseButtonEventArgs e)
     {
-
 
         // 点击图标不处理
 
@@ -17474,65 +14343,38 @@ public partial class MainWindow : Window
             is FrameworkElement element)
         {
 
-
             if(element.DataContext
                 is AppItem)
             {
 
-
                 return;
-
 
             }
 
-
         }
-
-
-
-
 
         // 当前版本永久显示
 
         isPinned = true;
 
-
         ShowDock();
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     // ==========================
     // 全局拖动
     // 判定点击 / 拖动
     // ==========================
 
-
-
     private void DockDrag_Down(
         object sender,
         MouseButtonEventArgs e)
     {
 
-
-
         // 新的按下
         // 清除上一次拖动的残留标记
 
         dockDragSuppressClick = false;
-
 
         // 记住这次是按在哪个图标上
         // 按在空白处 / 顶部细条上就还是移动窗口
@@ -17541,12 +14383,9 @@ public partial class MainWindow : Window
             GetDockIconApp(
                 e.OriginalSource);
 
-
         dockDragArmed = true;
 
-
         dockDragStarted = false;
-
 
         // 用屏幕坐标记录按下点
         // 窗口在动画期间会改变矩形
@@ -17558,17 +14397,12 @@ public partial class MainWindow : Window
                 e.GetPosition(
                     this));
 
-
     }
-
-
-
 
     private void DockDrag_Move(
         object sender,
         MouseEventArgs e)
     {
-
 
         // 内部拖拽（Dock ↔ 展板）进行中
         // 每一帧都交给视觉引擎：幽灵跟手 + 让位
@@ -17578,20 +14412,15 @@ public partial class MainWindow : Window
         if(appDragActive)
         {
 
-
             UpdateAppDrag(
                 e);
 
-
             return;
-
 
         }
 
-
         if(!dockDragArmed)
             return;
-
 
         if(e.LeftButton !=
             MouseButtonState.Pressed)
@@ -17599,31 +14428,25 @@ public partial class MainWindow : Window
 
             dockDragArmed = false;
 
-
             return;
 
         }
 
-
         if(dockDragStarted)
             return;
-
 
         Point now =
             PointToScreen(
                 e.GetPosition(
                     this));
 
-
         double dx =
             now.X -
             dockDragStartPoint.X;
 
-
         double dy =
             now.Y -
             dockDragStartPoint.Y;
-
 
         // 未超过系统拖动阈值
         // 说明只是点击，交给图标处理
@@ -17638,7 +14461,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 超过系统阈值了
         // 第一次判方向：按在图标上 + 往上拖
         // 这次就是把 Dock 里的 App 拖进收纳盒
@@ -17646,25 +14468,19 @@ public partial class MainWindow : Window
         if(IsDockIconAppDrag(dx, dy))
         {
 
-
             dockDragStarted = true;
 
-
             dockDragArmed = false;
-
 
             // 本次手势是拖动
             // 松手后不再启动图标
 
             dockDragSuppressClick = true;
 
-
             AppItem? app =
                 dockDragIconSource;
 
-
             dockDragIconSource = null;
-
 
             StartAppDragVisual(
                 app,
@@ -17673,15 +14489,11 @@ public partial class MainWindow : Window
                 ? ""
                 : app.LaunchPath);
 
-
             dockDragStarted = false;
-
 
             return;
 
-
         }
-
 
         // 按在图标上、方向朝上
         // 但位移还小，方向可能还没定型
@@ -17698,7 +14510,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // ==========================
         // 已锁定位置
         // 走到这里说明手势已经超过拖动阈值
@@ -17712,32 +14523,25 @@ public partial class MainWindow : Window
 
             dockDragStarted = true;
 
-
             dockDragArmed = false;
-
 
             // 本次手势已经是拖动
             // 松手后不再启动图标
 
             dockDragSuppressClick = true;
 
-
             return;
 
         }
 
-
         dockDragStarted = true;
 
-
         dockDragArmed = false;
-
 
         // 本次手势已经是拖动
         // 松手后不再启动图标
 
         dockDragSuppressClick = true;
-
 
         try
         {
@@ -17755,14 +14559,9 @@ public partial class MainWindow : Window
 
         }
 
-
         dockDragStarted = false;
 
-
     }
-
-
-
 
     private void DockDrag_Up(
         object sender,
@@ -17774,35 +14573,26 @@ public partial class MainWindow : Window
 
         EndAppDrag();
 
-
         dockDragArmed = false;
-
 
         // 展板图标的拖动状态一起清掉
 
         boardDragArmed = false;
 
-
         boardDragStarted = false;
-
 
         dockDragStarted = false;
 
     }
 
-
-
-
     // ==========================
     // Dock拖动
     // ==========================
-
 
     private void Dock_Move(
         object sender,
         MouseEventArgs e)
     {
-
 
         // 顶部拖动区域与图标区域
         // 统一走同一套判定
@@ -17813,21 +14603,16 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
     // ==========================
     // 位置锁定：设置面板里的玻璃开关
     // 原来的右键菜单已移除
     // 锁定状态只由 DockSettingsPanel 的 LockToggle 控制
     // ==========================
 
-
     // 开关是否正在被代码回写
     // 防止 Checked / Unchecked 再绕一圈回来
 
     private bool isSyncingLockToggle = false;
-
 
     // 开关拨动：勾选 / 取消共用同一个回调
     // 立即写入 isLocked，实时生效
@@ -17843,16 +14628,13 @@ public partial class MainWindow : Window
         if(isSyncingLockToggle)
             return;
 
-
         if(LockToggle == null)
             return;
-
 
         SetDockLocked(
             LockToggle.IsChecked == true);
 
     }
-
 
     // 把 isLocked 的真实状态写回开关
     // 面板打开时同步一次
@@ -17864,10 +14646,8 @@ public partial class MainWindow : Window
         if(LockToggle == null)
             return;
 
-
         bool locked =
             isLocked;
-
 
         // 已经一致就不动
         // 免得白白触发一次 Checked / Unchecked
@@ -17875,18 +14655,14 @@ public partial class MainWindow : Window
         if(LockToggle.IsChecked == locked)
             return;
 
-
         isSyncingLockToggle = true;
-
 
         LockToggle.IsChecked =
             locked;
 
-
         isSyncingLockToggle = false;
 
     }
-
 
     // 切换锁定状态
     // 顺手把手势标记清干净
@@ -17898,18 +14674,14 @@ public partial class MainWindow : Window
 
         isLocked = locked;
 
-
         dockDragArmed = false;
 
-
         dockDragStarted = false;
-
 
         // 锁定 / 解锁本身不是拖动
         // 不要吞掉随后的图标点击
 
         dockDragSuppressClick = false;
-
 
         // 开关跟着刷新：任何入口改状态
         // 面板上的开关都保持同步
@@ -17918,15 +14690,11 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
     // ==========================
     // 桌面图标处理模式：面板上的两个玻璃药丸
     // 纯设置逻辑：读 / 写一个小文本文件
     // 不碰任何图标提取、图标渲染、去重代码
     // ==========================
-
 
     // "保留在桌面" 被选中
 
@@ -17940,12 +14708,10 @@ public partial class MainWindow : Window
         if(isSyncingIconMode)
             return;
 
-
         SetDockIconMode(
             DockIconMode.KeepOnDesktop);
 
     }
-
 
     // "收纳至 Dock" 被选中
 
@@ -17957,12 +14723,10 @@ public partial class MainWindow : Window
         if(isSyncingIconMode)
             return;
 
-
         SetDockIconMode(
             DockIconMode.MoveToStore);
 
     }
-
 
     // 切换模式：先记住，变了才落盘，最后回写面板
 
@@ -17973,19 +14737,15 @@ public partial class MainWindow : Window
         bool changed =
             dockIconMode != mode;
 
-
         dockIconMode =
             mode;
-
 
         if(changed)
             SaveIconMode();
 
-
         UpdateIconModeUi();
 
     }
-
 
     // 按当前模式回写两个药丸
     // isSyncingIconMode 保证不会反过来再触发一次保存
@@ -17997,29 +14757,23 @@ public partial class MainWindow : Window
            IconModeStoreRadio == null)
             return;
 
-
         bool keep =
             dockIconMode ==
             DockIconMode.KeepOnDesktop;
 
-
         isSyncingIconMode =
             true;
-
 
         IconModeKeepRadio.IsChecked =
             keep;
 
-
         IconModeStoreRadio.IsChecked =
             !keep;
-
 
         isSyncingIconMode =
             false;
 
     }
-
 
     // 读模式配置
     // 文件不存在 / 内容不认识 / 读失败：一律回到模式A
@@ -18031,17 +14785,14 @@ public partial class MainWindow : Window
         dockIconMode =
             DockIconMode.KeepOnDesktop;
 
-
         try
         {
 
             if(!File.Exists(IconModeStorePath))
                 return;
 
-
             string text =
                 File.ReadAllText(IconModeStorePath);
-
 
             if(!string.IsNullOrWhiteSpace(text) &&
                text.Trim().Equals(
@@ -18067,7 +14818,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 写模式配置
     // 整段包在 try 里：写不进去最多下次启动回到模式A
     // 不弹窗、不崩溃
@@ -18090,7 +14840,6 @@ public partial class MainWindow : Window
 
             }
 
-
             File.WriteAllText(
                 IconModeStorePath,
                 dockIconMode == DockIconMode.MoveToStore
@@ -18110,13 +14859,11 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================
     // 模式B：桌面文件 ⇄ 收纳目录
     // 全部只用 File.Move
     // 任何一步失败都不 File.Delete，也不让程序崩
     // ==========================
-
 
     // 只搬".lnk / .exe 文件"
     // 文件夹、其它后缀、以及路径已经不存在的，一律不动
@@ -18128,14 +14875,11 @@ public partial class MainWindow : Window
         if(string.IsNullOrWhiteSpace(path))
             return false;
 
-
         if(!File.Exists(path))
             return false;
 
-
         string ext =
             Path.GetExtension(path);
-
 
         return ext.Equals(
                    ".lnk",
@@ -18146,7 +14890,6 @@ public partial class MainWindow : Window
                    StringComparison.OrdinalIgnoreCase);
 
     }
-
 
     // 是不是"桌面根目录里的文件"
     // 只搬桌面上的东西：
@@ -18169,17 +14912,13 @@ public partial class MainWindow : Window
             if(string.IsNullOrWhiteSpace(path))
                 return false;
 
-
             string dir =
                 Path.GetDirectoryName(path) ?? "";
-
 
             if(string.IsNullOrWhiteSpace(dir))
                 return false;
 
-
             string full;
-
 
             try
             {
@@ -18196,10 +14935,8 @@ public partial class MainWindow : Window
 
             }
 
-
             if(full.Length == 0)
                 return false;
-
 
             // 候选一：系统给的桌面目录（用户桌面 / 公共桌面 / OneDrive 兜底）
 
@@ -18214,7 +14951,6 @@ public partial class MainWindow : Window
 
             }
 
-
             // 候选二：目录名就叫 Desktop / 桌面，而且位于用户文件夹那一带
             // （C:\Users\...），比如
             //   C:\Users\X\OneDrive - 公司\Desktop
@@ -18224,7 +14960,6 @@ public partial class MainWindow : Window
 
             string leaf =
                 Path.GetFileName(full);
-
 
             bool leafLooksLikeDesktop =
                 string.Equals(
@@ -18237,22 +14972,17 @@ public partial class MainWindow : Window
                     "桌面",
                     StringComparison.OrdinalIgnoreCase);
 
-
             if(!leafLooksLikeDesktop)
                 return false;
-
 
             string profile =
                 Environment.GetFolderPath(
                     Environment.SpecialFolder.UserProfile);
 
-
             if(string.IsNullOrWhiteSpace(profile))
                 return false;
 
-
             string usersRoot;
-
 
             try
             {
@@ -18272,10 +15002,8 @@ public partial class MainWindow : Window
 
             }
 
-
             if(usersRoot.Length == 0)
                 return false;
-
 
             return full.StartsWith(
                 usersRoot
@@ -18292,7 +15020,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // ==========================
     // 桌面的候选目录（全部来自系统 API / 环境变量，零硬编码）
@@ -18311,34 +15038,28 @@ public partial class MainWindow : Window
         List<string> dirs =
             new List<string>();
 
-
         AddDesktopDirCandidate(
             dirs,
             Environment.GetFolderPath(
                 Environment.SpecialFolder.Desktop));
-
 
         AddDesktopDirCandidate(
             dirs,
             Environment.GetFolderPath(
                 Environment.SpecialFolder.DesktopDirectory));
 
-
         AddDesktopDirCandidate(
             dirs,
             Environment.GetFolderPath(
                 Environment.SpecialFolder.CommonDesktopDirectory));
 
-
         AddDesktopDirCandidate(
             dirs,
             BuildDesktopDirFromEnv("OneDrive"));
 
-
         AddDesktopDirCandidate(
             dirs,
             BuildDesktopDirFromEnv("OneDriveCommercial"));
-
 
         AddDesktopDirCandidate(
             dirs,
@@ -18347,11 +15068,9 @@ public partial class MainWindow : Window
                     Environment.SpecialFolder.UserProfile),
                 "Desktop"));
 
-
         return dirs.ToArray();
 
     }
-
 
     // 收一个候选目录：空值 / 非法路径 / 重复的都直接丢掉
     // 统一走 GetFullPath，C:\A\Desktop 和 C:\A\Desktop\ 算同一个
@@ -18365,9 +15084,7 @@ public partial class MainWindow : Window
            string.IsNullOrWhiteSpace(dir))
             return;
 
-
         string full;
-
 
         try
         {
@@ -18384,10 +15101,8 @@ public partial class MainWindow : Window
 
         }
 
-
         if(full.Length == 0)
             return;
-
 
         foreach(string exist in dirs)
         {
@@ -18400,11 +15115,9 @@ public partial class MainWindow : Window
 
         }
 
-
         dirs.Add(full);
 
     }
-
 
     // OneDrive 这类环境变量里存的是"云盘根目录"，
     // 桌面就挂在它下面的 Desktop
@@ -18420,10 +15133,8 @@ public partial class MainWindow : Window
                 Environment.GetEnvironmentVariable(
                     variableName) ?? "";
 
-
             if(string.IsNullOrWhiteSpace(root))
                 return "";
-
 
             return Path.Combine(
                 root,
@@ -18439,7 +15150,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 去掉结尾的斜杠再比较
     // C:\Users\x\Desktop  和  C:\Users\x\Desktop\  视为同一个
 
@@ -18450,13 +15160,11 @@ public partial class MainWindow : Window
         if(string.IsNullOrEmpty(dir))
             return "";
 
-
         return dir.TrimEnd(
             Path.DirectorySeparatorChar,
             Path.AltDirectorySeparatorChar);
 
     }
-
 
     // 在目标目录里取一个不重名的路径
     // 重名就加 (2)、(3) …
@@ -18472,22 +15180,17 @@ public partial class MainWindow : Window
                 directory,
                 fileName);
 
-
         if(!File.Exists(target))
             return target;
-
 
         string baseName =
             Path.GetFileNameWithoutExtension(fileName);
 
-
         string ext =
             Path.GetExtension(fileName);
 
-
         for(int i = 2; i < 1000; i++)
         {
-
 
             target =
                 Path.Combine(
@@ -18498,13 +15201,10 @@ public partial class MainWindow : Window
                     +
                     ext);
 
-
             if(!File.Exists(target))
                 return target;
 
-
         }
-
 
         return Path.Combine(
             directory,
@@ -18515,7 +15215,6 @@ public partial class MainWindow : Window
             ext);
 
     }
-
 
     // 路径是不是躺在收纳目录里
 
@@ -18529,13 +15228,11 @@ public partial class MainWindow : Window
             string full =
                 Path.GetFullPath(path);
 
-
             string dir =
                 TrimDirEnd(
                     Path.GetFullPath(ShortcutStoreDir))
                 +
                 Path.DirectorySeparatorChar;
-
 
             return full.StartsWith(
                 dir,
@@ -18550,7 +15247,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // ==========================
     // 真正干活的"移动文件"：目标里已有同名文件也能搬过去
@@ -18575,12 +15271,10 @@ public partial class MainWindow : Window
                 "源文件路径为空",
                 "source");
 
-
         if(string.IsNullOrWhiteSpace(destination))
             throw new ArgumentException(
                 "目标路径为空",
                 "destination");
-
 
         // 源和目标完全一样：不需要移动
 
@@ -18590,9 +15284,7 @@ public partial class MainWindow : Window
             StringComparison.OrdinalIgnoreCase))
             return;
 
-
         Exception? moveError = null;
-
 
         try
         {
@@ -18610,7 +15302,6 @@ public partial class MainWindow : Window
 
             }
 
-
             // 目标存在：先看当前框架认不认"覆盖模式"这个重载
             // （var = 反射查出来的方法，查不到就是 null）
 
@@ -18623,7 +15314,6 @@ public partial class MainWindow : Window
                         typeof(string),
                         typeof(bool)
                     });
-
 
             if(moveWithOverwrite != null)
             {
@@ -18658,16 +15348,13 @@ public partial class MainWindow : Window
 
                     }
 
-
                     throw;
 
                 }
 
-
                 return;
 
             }
-
 
             // 老框架兜底：目标文件已确认存在，先删掉它再移动
             // 走到这一步说明源文件已经确认存在：
@@ -18675,7 +15362,6 @@ public partial class MainWindow : Window
 
             File.Delete(
                 destination);
-
 
             File.Move(
                 source,
@@ -18692,7 +15378,6 @@ public partial class MainWindow : Window
 
             moveError = ex;
 
-
             Debug.WriteLine(
                 "[收纳] File.Move 失败，改用 Copy + Delete 兜底："
                 +
@@ -18708,7 +15393,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 极少数情况下异常抛出时文件其实已经移动成功
         // （源文件没了、目标文件在了）→ 直接当成成功，不再重复复制
 
@@ -18716,9 +15400,7 @@ public partial class MainWindow : Window
            File.Exists(destination))
             return;
 
-
         bool copied = false;
-
 
         try
         {
@@ -18732,7 +15414,6 @@ public partial class MainWindow : Window
                 true);
 
             copied = true;
-
 
             File.Delete(
                 source);
@@ -18763,7 +15444,6 @@ public partial class MainWindow : Window
 
             }
 
-
             throw new IOException(
                 detail
                 +
@@ -18784,7 +15464,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 收纳目录里这个路径现在还被别的 Dock / 展板图标用着吗？
     // 用着 → 覆盖会把那个图标的文件弄丢，这时改成另起一个名字
     // 只做只读比对：不碰图标数据、不碰拖拽、不碰图标提取
@@ -18796,7 +15475,6 @@ public partial class MainWindow : Window
         if(string.IsNullOrWhiteSpace(storePath))
             return false;
 
-
         try
         {
 
@@ -18806,14 +15484,12 @@ public partial class MainWindow : Window
                 if(item == null)
                     continue;
 
-
                 if(IsSamePath(
                     item.LaunchPath,
                     storePath))
                     return true;
 
             }
-
 
             foreach(string boardPath in boardSourcePaths)
             {
@@ -18824,7 +15500,6 @@ public partial class MainWindow : Window
                     return true;
 
             }
-
 
             return false;
 
@@ -18837,7 +15512,6 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             // 判断不出来就保守处理：当成"还在用"，
             // 宁可另起一个名字，也绝不冒险覆盖别人的文件
 
@@ -18846,7 +15520,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // 两个路径是不是同一个文件
     // 先规整成完整路径，再大小写不敏感地比
@@ -18859,7 +15532,6 @@ public partial class MainWindow : Window
         if(string.IsNullOrWhiteSpace(a) ||
            string.IsNullOrWhiteSpace(b))
             return false;
-
 
         try
         {
@@ -18878,7 +15550,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // 拖入 Dock 之前调用
     // 模式B：把桌面上的 .lnk / .exe（用户桌面 + 公共桌面）搬进收纳目录
@@ -18904,7 +15575,6 @@ public partial class MainWindow : Window
             Exception? cursor =
                 ex;
 
-
             for(int depth = 0;
                 depth < 5 &&
                 cursor != null;
@@ -18914,33 +15584,26 @@ public partial class MainWindow : Window
                 if(cursor is UnauthorizedAccessException)
                     return "权限不足（可能是公共桌面权限、系统保护或安全软件拦截）";
 
-
                 if(cursor is PathTooLongException)
                     return "文件路径过长";
-
 
                 if(cursor is FileNotFoundException)
                     return "源文件不存在（可能已被删除或移走）";
 
-
                 if(cursor is DirectoryNotFoundException)
                     return "目标目录不存在或无法访问";
-
 
                 cursor =
                     cursor.InnerException;
 
             }
 
-
             if(ex is IOException)
                 return "文件被占用 / 跨盘移动失败 / 磁盘或 OneDrive 同步锁定";
-
 
             return ex.GetType().Name;
 
         }
-
 
         // 模式A：桌面文件一动不动
 
@@ -18952,11 +15615,9 @@ public partial class MainWindow : Window
                 +
                 path);
 
-
             return path;
 
         }
-
 
         // 模式B：从这里开始，任何"没有搬走"的分支都必须明确提示
         // 绝对不能再静默 return
@@ -18970,7 +15631,6 @@ public partial class MainWindow : Window
             +
             ShortcutStoreDir);
 
-
         if(string.IsNullOrWhiteSpace(path))
         {
 
@@ -18980,11 +15640,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return path;
 
         }
-
 
         // 文件夹不能用 File.Move：明确告诉用户，不静默跳过
 
@@ -19003,11 +15661,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
 
-
             return path;
 
         }
-
 
         // 【移动前检查】源文件真的还在吗？
         // 桌面上的文件可能已经被删掉 / 被别的程序搬走了
@@ -19028,11 +15684,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return path;
 
         }
-
 
         // 已经躺在收纳目录里的文件：本来就不需要再搬
         // 这是唯一允许静默放行的"不需要移动"分支
@@ -19045,11 +15699,9 @@ public partial class MainWindow : Window
                 +
                 path);
 
-
             return path;
 
         }
-
 
         // 桌面以外的文件（从 D:\下载 之类拖进来的）：按设计不搬
         // 但必须弹窗说明，不能让人以为收纳成功了
@@ -19071,11 +15723,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
 
-
             return path;
 
         }
-
 
         // 只搬桌面上的 .lnk / .exe 文件
         // 其它后缀保持桌面原样（这是当前收纳模式的设计）
@@ -19096,14 +15746,11 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
 
-
             return path;
 
         }
 
-
         string target = "";
-
 
         try
         {
@@ -19124,10 +15771,8 @@ public partial class MainWindow : Window
 
             }
 
-
             string fileName =
                 Path.GetFileName(path);
-
 
             // 【同名文件覆盖】收纳目录里已经有同名文件 → 直接覆盖，
             // 不再加 (2)、(3) 那种去重后缀，避免因为同名卡住 / 越攒越多
@@ -19138,7 +15783,6 @@ public partial class MainWindow : Window
                 Path.Combine(
                     ShortcutStoreDir,
                     fileName);
-
 
             if(File.Exists(target) &&
                IsStoreFileUsedByOtherIcon(target))
@@ -19179,11 +15823,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return path;
 
         }
-
 
         // 真正的移动：MoveFileForceOverwrite 内部先 File.Move，
         // 失败后自动用 File.Copy + File.Delete 兜底。
@@ -19225,11 +15867,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return path;
 
         }
-
 
         // 【结果校验】源文件必须真的不在了，目标文件必须真的存在
         // 防止底层 API"没报错但也没搬"的极端情况
@@ -19254,11 +15894,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return path;
 
         }
-
 
         Debug.WriteLine(
             "[收纳] 移动成功："
@@ -19269,11 +15907,9 @@ public partial class MainWindow : Window
             +
             target);
 
-
         return target;
 
     }
-
 
     // ==========================
     // 收纳目录的候选位置
@@ -19293,7 +15929,6 @@ public partial class MainWindow : Window
             "AeroDock",
             "Shortcuts")
     };
-
 
     // ==========================
     // 找出这个 Dock / 展板 图标在收纳目录里对应的源文件
@@ -19319,10 +15954,8 @@ public partial class MainWindow : Window
             if(app == null)
                 return "";
 
-
             string launch =
                 app.LaunchPath ?? "";
-
 
             // 1) 路径本身就在收纳目录里
 
@@ -19331,22 +15964,18 @@ public partial class MainWindow : Window
                File.Exists(launch))
                 return launch;
 
-
             string fileName =
                 string.IsNullOrWhiteSpace(launch)
                 ? ""
                 : Path.GetFileName(launch);
-
 
             string stem =
                 string.IsNullOrWhiteSpace(fileName)
                 ? ""
                 : Path.GetFileNameWithoutExtension(fileName);
 
-
             string appName =
                 (app.Name ?? "").Trim();
-
 
             // 2) ~ 4) 逐个候选目录找（正常只会有第一个）
 
@@ -19360,12 +15989,10 @@ public partial class MainWindow : Window
                         stem,
                         appName);
 
-
                 if(found.Length > 0)
                     return found;
 
             }
-
 
             return "";
 
@@ -19378,13 +16005,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return "";
 
         }
 
     }
-
 
     // 在一个收纳目录里按 文件名 → 主文件名 → 界面名字 的顺序找一个文件
     // 只比对路径文字，不碰图标、不碰拖拽、不碰显示
@@ -19403,13 +16028,11 @@ public partial class MainWindow : Window
                !Directory.Exists(storeDir))
                 return "";
 
-
             string byFullName = "";
 
             string byStem = "";
 
             string byAppName = "";
-
 
             foreach(string file in Directory.GetFiles(storeDir))
             {
@@ -19417,10 +16040,8 @@ public partial class MainWindow : Window
                 string storeName =
                     Path.GetFileName(file);
 
-
                 if(string.IsNullOrWhiteSpace(storeName))
                     continue;
-
 
                 // 2) 连后缀都一模一样
 
@@ -19438,10 +16059,8 @@ public partial class MainWindow : Window
 
                 }
 
-
                 string storeStem =
                     Path.GetFileNameWithoutExtension(storeName);
-
 
                 // 3) 只比主文件名
                 //    .lnk 被系统解析成 .exe 目标时也能找回来
@@ -19452,7 +16071,6 @@ public partial class MainWindow : Window
                        storeStem,
                        stem))
                     byStem = file;
-
 
                 // 4) 再和界面上的名字比一次
 
@@ -19465,18 +16083,14 @@ public partial class MainWindow : Window
 
             }
 
-
             if(byFullName.Length > 0)
                 return byFullName;
-
 
             if(byStem.Length > 0)
                 return byStem;
 
-
             if(byAppName.Length > 0)
                 return byAppName;
-
 
             return "";
 
@@ -19489,13 +16103,11 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-
             return "";
 
         }
 
     }
-
 
     // 比较两个主文件名（都不带后缀）
     // 去重后可能变成 "名字 (2)"，所以先把结尾的 " (数字)" 去掉再比
@@ -19509,14 +16121,12 @@ public partial class MainWindow : Window
            string.IsNullOrWhiteSpace(b))
             return false;
 
-
         return string.Equals(
             TrimUniqueSuffix(a.Trim()),
             TrimUniqueSuffix(b.Trim()),
             StringComparison.OrdinalIgnoreCase);
 
     }
-
 
     // 去掉 BuildUniqueTargetPath 加上的 " (2)" / " (3)" 结尾
     // 不是这个形状就原样返回
@@ -19528,38 +16138,30 @@ public partial class MainWindow : Window
         if(string.IsNullOrEmpty(name))
             return "";
 
-
         int end =
             name.Length;
-
 
         if(name[end - 1] != ')')
             return name;
 
-
         int open =
             name.LastIndexOf('(');
 
-
         if(open <= 0)
             return name;
-
 
         // 括号前面必须是空格，括号里必须全是数字
 
         if(name[open - 1] != ' ')
             return name;
 
-
         string digits =
             name.Substring(
                 open + 1,
                 end - open - 2);
 
-
         if(digits.Length == 0)
             return name;
-
 
         foreach(char c in digits)
         {
@@ -19569,13 +16171,11 @@ public partial class MainWindow : Window
 
         }
 
-
         return name.Substring(
             0,
             open - 1).TrimEnd();
 
     }
-
 
     // ==========================
     // 从 Dock / 展板 删除图标之前调用
@@ -19595,10 +16195,8 @@ public partial class MainWindow : Window
         if(app == null)
             return true;
 
-
         if(dockIconMode != DockIconMode.MoveToStore)
             return true;
-
 
         // 先找出这个图标在收纳目录里对应的那个文件
         // 找不到 = 它没被搬进来过：照原样删图标，不动任何文件
@@ -19606,10 +16204,8 @@ public partial class MainWindow : Window
         string storeFile =
             FindStoreFileForApp(app);
 
-
         if(string.IsNullOrWhiteSpace(storeFile))
             return true;
-
 
         // 【移动前检查】这个文件真的还在收纳目录里吗？
         // 用户可能自己在资源管理器里把它挪走 / 删掉了
@@ -19631,11 +16227,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
 
-
             return true;
 
         }
-
 
         // 桌面上本来就有同名文件吗？
         // true  = 这次是"覆盖"操作，覆盖失败时按这个弹提示
@@ -19644,17 +16238,14 @@ public partial class MainWindow : Window
         bool hadSameName =
             false;
 
-
         // 弹窗里要告诉用户"文件现在在哪儿"，先算好
         // （在 try 外面算，4 个 catch 都能用）
 
         string storeFolder =
             Path.GetDirectoryName(storeFile) ?? "";
 
-
         if(string.IsNullOrWhiteSpace(storeFolder))
             storeFolder = ShortcutStoreDir;
-
 
         try
         {
@@ -19667,11 +16258,9 @@ public partial class MainWindow : Window
                 Environment.GetFolderPath(
                     Environment.SpecialFolder.Desktop);
 
-
             if(string.IsNullOrWhiteSpace(desktop))
                 throw new InvalidOperationException(
                     "取不到桌面路径");
-
 
             if(!Directory.Exists(desktop))
             {
@@ -19681,7 +16270,6 @@ public partial class MainWindow : Window
 
             }
 
-
             // 原名 + 原路径搬回桌面
             // 绝不加 (2)、(3) 这种去重后缀
 
@@ -19690,10 +16278,8 @@ public partial class MainWindow : Window
                     desktop,
                     Path.GetFileName(storeFile));
 
-
             hadSameName =
                 File.Exists(target);
-
 
             // 桌面已有同名文件 → 直接覆盖（同名不算失败）
             // 走覆盖模式：目标被占用 / 没权限会抛异常，交给下面的 catch
@@ -19702,7 +16288,6 @@ public partial class MainWindow : Window
             MoveFileForceOverwrite(
                 storeFile,
                 target);
-
 
             return true;
 
@@ -19727,7 +16312,6 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return false;
 
         }
@@ -19751,7 +16335,6 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return false;
 
         }
@@ -19771,7 +16354,6 @@ public partial class MainWindow : Window
                 "AeroDock",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
-
 
             return false;
 
@@ -19798,13 +16380,11 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
 
-
             return false;
 
         }
 
     }
-
 
     // 搬回桌面失败时，弹窗里要说的话
     // 4 种失败原因共用同一套排版，只有"原因"那一行不同
@@ -19818,7 +16398,6 @@ public partial class MainWindow : Window
 
         if(string.IsNullOrWhiteSpace(storeFolder))
             storeFolder = ShortcutStoreDir;
-
 
         return head
                +
@@ -19836,7 +16415,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================
     // 开机自启动：设置面板里的玻璃开关
     // 勾选 = 往注册表写入程序路径，随系统一起启动
@@ -19851,20 +16429,16 @@ public partial class MainWindow : Window
     //        路径里带空格时，没有引号系统会启动失败
     // ==========================
 
-
     private const string StartupRunKeyPath =
         @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-
     private const string StartupValueName =
         "AeroDock";
-
 
     // 开关是否正在被代码回写
     // 防止 Checked / Unchecked 再绕一圈回来
 
     private bool isSyncingStartupToggle = false;
-
 
     // 开关拨动：勾选 / 取消共用同一个回调
 
@@ -19878,16 +16452,13 @@ public partial class MainWindow : Window
         if(isSyncingStartupToggle)
             return;
 
-
         if(StartupToggle == null)
             return;
-
 
         SetStartupEnabled(
             StartupToggle.IsChecked == true);
 
     }
-
 
     // 写入 / 删除注册表
     // 整段包在 try 里：注册表被组策略锁住时不让程序崩
@@ -19906,11 +16477,9 @@ public partial class MainWindow : Window
                 string exePath =
                     GetExecutablePath();
 
-
                 if(string.IsNullOrEmpty(exePath))
                     throw new InvalidOperationException(
                         "取不到程序路径");
-
 
                 // CreateSubKey：键不存在时自动创建
                 // 第二个参数 true = 以可写方式打开
@@ -19977,14 +16546,12 @@ public partial class MainWindow : Window
 
         }
 
-
         // 成功 / 失败都回写开关
         // 面板上显示的一定是注册表里的真实状态
 
         UpdateStartupToggleState();
 
     }
-
 
     // 注册表里有没有 AeroDock 这一项
 
@@ -20003,7 +16570,6 @@ public partial class MainWindow : Window
                 if(key == null)
                     return false;
 
-
                 return key.GetValue(StartupValueName) != null;
 
             }
@@ -20021,7 +16587,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 把注册表里的真实状态写回开关
     // 窗口加载时同步一次，面板打开时也同步一次
 
@@ -20031,10 +16596,8 @@ public partial class MainWindow : Window
         if(StartupToggle == null)
             return;
 
-
         bool enabled =
             IsStartupEnabledInRegistry();
-
 
         // 已经一致就不动
         // 免得白白触发一次 Checked / Unchecked
@@ -20042,18 +16605,14 @@ public partial class MainWindow : Window
         if(StartupToggle.IsChecked == enabled)
             return;
 
-
         isSyncingStartupToggle = true;
-
 
         StartupToggle.IsChecked =
             enabled;
 
-
         isSyncingStartupToggle = false;
 
     }
-
 
     // 当前程序的可执行文件路径
     // MainModule.FileName 就是真实的 exe 路径
@@ -20084,17 +16643,14 @@ public partial class MainWindow : Window
 
         }
 
-
         // 兜底：程序集所在目录里的同名 .exe
         // （.NET Framework 下本来就是 exe 路径）
 
         string? entry =
             System.Reflection.Assembly.GetEntryAssembly()?.Location;
 
-
         if(string.IsNullOrEmpty(entry))
             return "";
-
 
         return Path.ChangeExtension(
             entry,
@@ -20102,57 +16658,27 @@ public partial class MainWindow : Window
 
     }
 
-
-
-
-
-
-
-
-
-
-
-
     // ==========================
     // 窗口激活
     // ==========================
-
 
     private void MainWindow_Activated(
         object sender,
         EventArgs e)
     {
 
-
         if(!isPinned)
         {
 
-
             Keyboard.ClearFocus();
-
-
 
         }
 
-
-
     }
-
-
-
-
-
-
-
-
-
-
-
 
     // ==========================
     // 展板：初始化
     // ==========================
-
 
     // ==========================
     // 旧配置兼容：Dock 里存了超过 12 个
@@ -20164,13 +16690,10 @@ public partial class MainWindow : Window
     private void MigrateDockOverflowToBoard()
     {
 
-
         if(AppManager.Apps.Count <= DockCapacity)
             return;
 
-
         bool changed = false;
-
 
         // 从后往前摘，摘掉后面的不影响前面的下标
 
@@ -20179,16 +16702,13 @@ public partial class MainWindow : Window
             i--)
         {
 
-
             AppItem app =
                 AppManager.Apps[i];
-
 
             // 展板存的是路径，读回来得还能认出来
 
             if(!IsBoardAcceptable(app.LaunchPath))
                 continue;
-
 
             // 展板上已经有同一个目标就不重复放
 
@@ -20197,70 +16717,50 @@ public partial class MainWindow : Window
             foreach(AppItem item in boardApps)
             {
 
-
                 if(string.Equals(
                     item.LaunchPath,
                     app.LaunchPath,
                     StringComparison.OrdinalIgnoreCase))
                 {
 
-
                     exists = true;
-
 
                     break;
 
-
                 }
 
-
             }
-
 
             if(!exists)
             {
 
-
                 boardApps.Add(app);
-
 
                 boardSourcePaths.Add(app.LaunchPath);
 
-
             }
-
 
             // 从 Dock 摘掉（内部会落盘 dock 配置）
 
             AppManager.RemoveApp(app);
 
-
             changed = true;
-
 
         }
 
-
         if(changed)
         {
-
 
             // 收纳盒配置落盘
 
             SaveBoardApps();
 
-
         }
-
 
     }
 
-
-
-
     private void InitializeBoard()
     {
-
 
         // 展板用自己的一份列表
         // 和 Dock 图标互不干扰
@@ -20269,25 +16769,18 @@ public partial class MainWindow : Window
         BoardPanel.ItemsSource =
             boardApps;
 
-
         boardApps.CollectionChanged +=
             BoardApps_CollectionChanged;
-
 
         // 从本地配置恢复
 
         LoadBoardApps();
 
-
         // 空态先对齐一次
 
         UpdateBoardEmptyHint();
 
-
     }
-
-
-
 
     // 展板列表变化
     // 空提示和前两页指示点都可能要重算
@@ -20297,40 +16790,30 @@ public partial class MainWindow : Window
         NotifyCollectionChangedEventArgs e)
     {
 
-
         // 展板内容 / 分页变了：气泡的位置已经不准了
         // 直接收掉，免得僵在原地
 
         DismissIconTip();
 
-
         UpdateBoardEmptyHint();
-
 
         UpdateBoardPaging();
 
-
     }
-
-
-
 
     // ==========================
     // 展板：拖入任意文件 / 文件夹
     // ==========================
-
 
     private void Board_DragOver(
         object sender,
         DragEventArgs e)
     {
 
-
         // 和 Dock 一样，文件拖入属于外部手势
         // 顺手清掉可能残留的按下状态
 
         dockDragArmed = false;
-
 
         // 内部拖拽：Dock → 展板
 
@@ -20338,10 +16821,8 @@ public partial class MainWindow : Window
             GetAppDragPayload(
                 e);
 
-
         if(payload != null)
         {
-
 
             // 从 Dock 拖过来的：收下
             // 展板里自己拖自己：不做排序，先忽略
@@ -20352,15 +16833,11 @@ public partial class MainWindow : Window
                 ? DragDropEffects.Move
                 : DragDropEffects.None;
 
-
             e.Handled = true;
-
 
             return;
 
-
         }
-
 
         if(HasBoardDropCandidate(e))
         {
@@ -20377,14 +16854,9 @@ public partial class MainWindow : Window
 
         }
 
-
         e.Handled = true;
 
-
     }
-
-
-
 
     // 拖进来的文件里有没有展板能收的
 
@@ -20392,14 +16864,11 @@ public partial class MainWindow : Window
         DragEventArgs e)
     {
 
-
         string[]? files =
             GetDropFiles(e);
 
-
         if(files == null)
             return false;
-
 
         foreach(string file in files)
         {
@@ -20409,37 +16878,25 @@ public partial class MainWindow : Window
 
         }
 
-
         return false;
 
-
     }
-
-
-
 
     private static string[]? GetDropFiles(
         DragEventArgs e)
     {
 
-
         if(e == null)
             return null;
-
 
         if(!e.Data.GetDataPresent(
             DataFormats.FileDrop))
             return null;
 
-
         return e.Data.GetData(
             DataFormats.FileDrop) as string[];
 
-
     }
-
-
-
 
     // 展板收什么：全文件类型
     // 不判断后缀，只看路径是不是真的存在
@@ -20449,31 +16906,25 @@ public partial class MainWindow : Window
         string path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return false;
-
 
         return
             File.Exists(path)
             ||
             Directory.Exists(path);
 
-
     }
-
 
     private void Board_Drop(
         object sender,
         DragEventArgs e)
     {
 
-
         // 放下就标记已处理
         // 免得冒泡到外层再收一次
 
         e.Handled = true;
-
 
         // 内部拖拽：Dock → 展板
         // 不走文件的流程
@@ -20482,49 +16933,37 @@ public partial class MainWindow : Window
             GetAppDragPayload(
                 e);
 
-
         if(payload != null)
         {
-
 
             if(payload.From ==
                 AppDragFromDock)
             {
 
-
                 MoveDockAppToBoard(
                     payload.App);
 
-
             }
-
 
             return;
 
-
         }
-
 
         string[]? files =
             GetDropFiles(e);
 
-
         if(files == null)
             return;
 
-
         int added = 0;
 
-
         int repeat = 0;
-
 
         foreach(string file in files)
         {
 
             if(!IsBoardAcceptable(file))
                 continue;
-
 
             // 拖拽去重：已经在 Dock / 展板上的不再收
             // 同一个软件的不同快捷方式也只算一个
@@ -20533,10 +16972,8 @@ public partial class MainWindow : Window
             if(IsAppAlreadyPresent(file))
             {
 
-
                 if(repeat == 0)
                 {
-
 
                     MessageBox.Show(
 
@@ -20548,18 +16985,13 @@ public partial class MainWindow : Window
 
                         MessageBoxImage.Information);
 
-
                 }
-
 
                 repeat++;
 
-
                 continue;
 
-
             }
-
 
             if(CreateBoardApp(file))
             {
@@ -20576,12 +17008,10 @@ public partial class MainWindow : Window
 
         }
 
-
         if(added > 0)
         {
 
             SaveBoardApps();
-
 
             ShowBoardStatus(
                 "已放入展板："
@@ -20590,11 +17020,9 @@ public partial class MainWindow : Window
                 +
                 " 个");
 
-
             return;
 
         }
-
 
         if(repeat > 0)
         {
@@ -20602,20 +17030,14 @@ public partial class MainWindow : Window
             ShowBoardStatus(
                 "这个应用已经在 Dock 或展板上了");
 
-
             return;
 
         }
 
-
         ShowBoardStatus(
             "拖进来的路径找不到");
 
-
     }
-
-
-
 
     // 造一个展板用的 AppItem
     // 全文件类型：不判断后缀，拿到路径就建条目
@@ -20626,35 +17048,24 @@ public partial class MainWindow : Window
         string file)
     {
 
-
         try
         {
 
-
             if(string.IsNullOrWhiteSpace(file))
                 return false;
-
 
             if(!File.Exists(file) &&
                !Directory.Exists(file))
                 return false;
 
-
-            // 直接用原始路径
-            // .lnk 不在这里解析：UseShellExecute 自己会找到快捷方式的目标
-
-            string launchPath =
-                file;
-
+            // 先用原始路径做去重检查，避免重复项产生多余的快捷方式副本
 
             string name =
                 GetDisplayName(
                     file);
 
-
             AppType type =
                 AppType.Exe;
-
 
             // Dock 上已经有的应用不进收纳盒
             // 收纳盒只放 Dock 装不下的那部分
@@ -20662,24 +17073,17 @@ public partial class MainWindow : Window
             foreach(AppItem dockItem in AppManager.Apps)
             {
 
-
                 if(string.Equals(
                     dockItem.LaunchPath,
-                    launchPath,
+                    file,
                     StringComparison.OrdinalIgnoreCase))
                 {
 
-
                     return false;
-
 
                 }
 
-
             }
-
-
-
 
             // 展板上已经有了就不再重复
 
@@ -20688,7 +17092,7 @@ public partial class MainWindow : Window
 
                 if(string.Equals(
                     item.LaunchPath,
-                    launchPath,
+                    file,
                     StringComparison.OrdinalIgnoreCase))
                 {
 
@@ -20698,6 +17102,14 @@ public partial class MainWindow : Window
 
             }
 
+            // .lnk / .url 复制一份到展板专属缓存目录（桌面原文件不动）
+            // 这样即使后续清理或移动桌面快捷方式，展板图标也不会丢失
+
+            string storedPath =
+                PersistBoardShortcutIfNeeded(file);
+
+            string launchPath =
+                storedPath;
 
             AppItem app =
                 new AppItem(
@@ -20705,61 +17117,47 @@ public partial class MainWindow : Window
                     launchPath,
                     type);
 
-
             // 图标兜底：拿不到也没关系
             // 界面真正显示的是 ShellIconConverter 从 LaunchPath 取的系统高清图标
 
             try
             {
 
-
                 app.IconPath =
                     ShellHelper.ExtractIcon(
                         launchPath);
 
-
             }
             catch(Exception ex)
             {
-
 
                 Debug.WriteLine(
                     "图标提取失败: "
                     +
                     ex.Message);
 
-
             }
-
 
             boardApps.Add(app);
 
-
-            boardSourcePaths.Add(file);
-
+            boardSourcePaths.Add(storedPath);
 
             return true;
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "展板添加失败: "
                 +
                 ex.Message);
 
-
             return false;
-
 
         }
 
-
     }
-
 
     // ==========================
     // 按原始路径把应用从展板上摘掉
@@ -20770,10 +17168,8 @@ public partial class MainWindow : Window
         string file)
     {
 
-
         if(string.IsNullOrWhiteSpace(file))
             return;
-
 
         for(int i = 0;
             i < boardApps.Count &&
@@ -20781,47 +17177,34 @@ public partial class MainWindow : Window
             i++)
         {
 
-
             if(!string.Equals(
                 boardSourcePaths[i],
                 file,
                 StringComparison.OrdinalIgnoreCase))
                 continue;
 
-
             boardApps.RemoveAt(i);
-
 
             boardSourcePaths.RemoveAt(i);
 
-
             SaveBoardApps();
-
 
             return;
 
-
         }
 
-
     }
-
-
-
 
     // ==========================
     // 展板：左键启动
     // ==========================
-
 
     private void BoardIcon_Click(
         object sender,
         MouseButtonEventArgs e)
     {
 
-
         e.Handled = true;
-
 
         // 刚刚拖过一次
         // 本次松手不启动应用
@@ -20835,14 +17218,11 @@ public partial class MainWindow : Window
 
         }
 
-
         AppItem? app =
             GetBoardApp(sender);
 
-
         if(app == null)
             return;
-
 
         // ==========================
         // 批量模式：点图标 = 切换选中 / 取消选中
@@ -20859,38 +17239,29 @@ public partial class MainWindow : Window
 
         }
 
-
         // 统一交给 Windows 外壳启动
         // 不判断后缀：txt / pdf / zip / jpg / url / 文件夹 / exe 都走这里
 
         OpenByShell(
             app.LaunchPath);
 
-
         ShowBoardStatus(
             "正在启动 "
             +
             app.Name);
 
-
     }
-
-
-
 
     // ==========================
     // 展板：右键移除
     // ==========================
-
 
     private void BoardIcon_Delete(
         object sender,
         MouseButtonEventArgs e)
     {
 
-
         e.Handled = true;
-
 
         // 批量模式下右键不参与删除
         // 避免和“删除选中”抢同一套确认流程
@@ -20898,22 +17269,17 @@ public partial class MainWindow : Window
         if(isBoardBatchMode)
             return;
 
-
         AppItem? app =
             GetBoardApp(sender);
-
 
         if(app == null)
             return;
 
-
         int index =
             boardApps.IndexOf(app);
 
-
         if(index < 0)
             return;
-
 
         // 右键移除先确认
         // 和 Dock 图标一致：只从展板拿掉，不删电脑里的文件
@@ -20948,17 +17314,13 @@ public partial class MainWindow : Window
 
         }
 
-
         if(result !=
             MessageBoxResult.Yes)
         {
 
-
             return;
 
-
         }
-
 
         // 展板和 Dock 一个规矩：
         // 模式B 下先把收纳目录里的源文件搬回桌面
@@ -20968,9 +17330,12 @@ public partial class MainWindow : Window
         if(!TryMoveBackToDesktop(app))
             return;
 
+        string removedSource =
+            index < boardSourcePaths.Count
+            ? boardSourcePaths[index]
+            : "";
 
         boardApps.RemoveAt(index);
-
 
         if(index < boardSourcePaths.Count)
         {
@@ -20979,20 +17344,16 @@ public partial class MainWindow : Window
 
         }
 
+        CleanupBoardShortcutCacheFile(removedSource);
 
         SaveBoardApps();
-
 
         ShowBoardStatus(
             "已从展板移除 "
             +
             app.Name);
 
-
     }
-
-
-
 
     // 槽位的 DataContext 就是 AppItem
 
@@ -21000,22 +17361,15 @@ public partial class MainWindow : Window
         object sender)
     {
 
-
         FrameworkElement? element =
             sender as FrameworkElement;
-
 
         if(element == null)
             return null;
 
-
         return element.DataContext as AppItem;
 
-
     }
-
-
-
 
     // ==========================
     // 展板：悬停放大 + 玻璃高光
@@ -21023,40 +17377,32 @@ public partial class MainWindow : Window
     // 每次换一个新的 ScaleTransform 再动到目标值
     // ==========================
 
-
     private void BoardIcon_MouseEnter(
         object sender,
         MouseEventArgs e)
     {
 
-
         Border? border =
             sender as Border;
 
-
         if(border == null)
             return;
-
 
         ScaleTransform scale =
             new ScaleTransform(
                 1,
                 1);
 
-
         border.RenderTransform =
             scale;
-
 
         AnimateBoardSlot(
             scale,
             BoardHoverScale,
             BoardHoverInDuration);
 
-
         Border? glow =
             FindBoardGlow(border);
-
 
         if(glow != null)
         {
@@ -21070,45 +17416,34 @@ public partial class MainWindow : Window
 
         }
 
-
     }
-
-
-
 
     private void BoardIcon_MouseLeave(
         object sender,
         MouseEventArgs e)
     {
 
-
         Border? border =
             sender as Border;
 
-
         if(border == null)
             return;
-
 
         ScaleTransform scale =
             new ScaleTransform(
                 BoardHoverScale,
                 BoardHoverScale);
 
-
         border.RenderTransform =
             scale;
-
 
         AnimateBoardSlot(
             scale,
             1,
             BoardHoverOutDuration);
 
-
         Border? glow =
             FindBoardGlow(border);
-
 
         if(glow != null)
         {
@@ -21122,11 +17457,7 @@ public partial class MainWindow : Window
 
         }
 
-
     }
-
-
-
 
     // 一条 CubicEase 同时驱动 X / Y
     // 两个属性各给一条动画，互不共用时钟
@@ -21137,13 +17468,11 @@ public partial class MainWindow : Window
         double durationMilliseconds)
     {
 
-
         scale.BeginAnimation(
             ScaleTransform.ScaleXProperty,
             CreateBoardScaleAnimation(
                 to,
                 durationMilliseconds));
-
 
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
@@ -21151,30 +17480,22 @@ public partial class MainWindow : Window
                 to,
                 durationMilliseconds));
 
-
     }
-
-
-
 
     private static DoubleAnimation CreateBoardScaleAnimation(
         double to,
         double durationMilliseconds)
     {
 
-
         return new DoubleAnimation
         {
-
 
             To =
             to,
 
-
             Duration =
             TimeSpan.FromMilliseconds(
                 durationMilliseconds),
-
 
             EasingFunction =
             new CubicEase
@@ -21185,14 +17506,9 @@ public partial class MainWindow : Window
 
             }
 
-
         };
 
-
     }
-
-
-
 
     // 模板里的 x:Name 不会生成字段
     // 只能从槽位根节点往下找高光层
@@ -21201,29 +17517,23 @@ public partial class MainWindow : Window
         DependencyObject? root)
     {
 
-
         if(root == null)
             return null;
-
 
         int count =
             VisualTreeHelper.GetChildrenCount(
                 root);
 
-
         for(int i = 0; i < count; i++)
         {
-
 
             DependencyObject child =
                 VisualTreeHelper.GetChild(
                     root,
                     i);
 
-
             Border? border =
                 child as Border;
-
 
             if(border != null &&
                border.Name == "BoardIconGlow")
@@ -21233,144 +17543,29 @@ public partial class MainWindow : Window
 
             }
 
-
             Border? found =
                 FindBoardGlow(child);
-
 
             if(found != null)
                 return found;
 
-
         }
-
 
         return null;
 
-
     }
 
-
-    // ==========================
-    // 展板：本地配置
-    // 一行一个原始路径
-    // ==========================
-
-
-    private void LoadBoardApps()
-    {
-
-
-        try
-        {
-
-
-            if(!File.Exists(BoardStorePath))
-                return;
-
-
-            string[] lines =
-                File.ReadAllLines(BoardStorePath);
-
-
-            foreach(string line in lines)
-            {
-
-                string path =
-                    line.Trim();
-
-
-                if(path.Length == 0)
-                    continue;
-
-
-                if(!IsBoardAcceptable(path))
-                    continue;
-
-
-                CreateBoardApp(path);
-
-            }
-
-
-        }
-        catch(Exception ex)
-        {
-
-
-            Debug.WriteLine(
-                "展板读取失败: "
-                +
-                ex.Message);
-
-
-        }
-
-
-    }
-
-
-
-
-    private void SaveBoardApps()
-    {
-
-
-        try
-        {
-
-
-            string? directory =
-                Path.GetDirectoryName(
-                    BoardStorePath);
-
-
-            if(!string.IsNullOrEmpty(directory) &&
-               !Directory.Exists(directory))
-            {
-
-                Directory.CreateDirectory(
-                    directory);
-
-            }
-
-
-            File.WriteAllLines(
-                BoardStorePath,
-                boardSourcePaths);
-
-
-        }
-        catch(Exception ex)
-        {
-
-
-            Debug.WriteLine(
-                "展板保存失败: "
-                +
-                ex.Message);
-
-
-        }
-
-
-    }
-
-
-
+    // 展板持久化与快捷方式缓存实现已拆分至 MainWindow.BoardPersistence.cs
 
     // ==========================
     // 展板：空态引导
     // ==========================
 
-
     private void UpdateBoardEmptyHint()
     {
 
-
         bool empty =
             boardApps.Count == 0;
-
 
         FadeElement(
             BoardEmptyHint,
@@ -21379,22 +17574,18 @@ public partial class MainWindow : Window
             empty ? 160 : 240,
             EasingMode.EaseOut);
 
-
     }
-
 
     // ==========================
     // 展板：分页与指示点
     // 只做前两页
     // ==========================
 
-
     // 一个槽位实际占 120 x 120
     // 用真实视口算出每页几列几行
 
     private void UpdateBoardPaging()
     {
-
 
         double viewportWidth =
             BoardScroll.ViewportWidth > 0
@@ -21403,14 +17594,12 @@ public partial class MainWindow : Window
             :
             BoardFallbackPageWidth;
 
-
         double viewportHeight =
             BoardScroll.ViewportHeight > 0
             ?
             BoardScroll.ViewportHeight
             :
             BoardFallbackPageHeight;
-
 
         double slot =
             BoardSlotSize
@@ -21419,13 +17608,11 @@ public partial class MainWindow : Window
             *
             2;
 
-
         int columns =
             (int)Math.Floor(
                 viewportWidth
                 /
                 slot);
-
 
         int rows =
             (int)Math.Floor(
@@ -21433,12 +17620,10 @@ public partial class MainWindow : Window
                 /
                 slot);
 
-
         int perPage =
             columns
             *
             rows;
-
 
         // 兜底不小于 4 x 5
         // 布局还没跑完时 Viewport 是 0，别算出个 0
@@ -21450,20 +17635,14 @@ public partial class MainWindow : Window
             :
             20;
 
-
         UpdateBoardDots();
 
-
     }
-
-
-
 
     // 内容一共用了几页（最多前两页）
 
     private int GetBoardUsedPages()
     {
-
 
         int perPage =
             boardItemsPerPage > 0
@@ -21472,28 +17651,20 @@ public partial class MainWindow : Window
             :
             20;
 
-
         int pages =
             (boardApps.Count + perPage - 1)
             /
             perPage;
 
-
         if(pages < 1)
             pages = 1;
-
 
         if(pages > BoardPageCount)
             pages = BoardPageCount;
 
-
         return pages;
 
-
     }
-
-
-
 
     // 视口现在停在第几页
     // 按可滚动范围均分：滑过一半就算翻到下一页
@@ -21501,30 +17672,24 @@ public partial class MainWindow : Window
     private int GetBoardVisiblePage()
     {
 
-
         int pages =
             GetBoardUsedPages();
 
-
         if(pages <= 1)
             return 1;
-
 
         double scrollable =
             BoardScroll.ExtentHeight
             -
             BoardScroll.ViewportHeight;
 
-
         if(scrollable <= 0)
             return 1;
-
 
         double span =
             scrollable
             /
             (pages - 1);
-
 
         int page =
             1
@@ -21534,22 +17699,15 @@ public partial class MainWindow : Window
                 /
                 span);
 
-
         if(page < 1)
             page = 1;
-
 
         if(page > BoardPageCount)
             page = BoardPageCount;
 
-
         return page;
 
-
     }
-
-
-
 
     // 一页装得下就整组淡出
     // 超过一页才亮出来
@@ -21557,21 +17715,17 @@ public partial class MainWindow : Window
     private void UpdateBoardDots()
     {
 
-
         int pages =
             GetBoardUsedPages();
 
-
         bool show =
             pages >= 2;
-
 
         if(pages != boardLastPages)
         {
 
             boardLastPages =
                 pages;
-
 
             FadeElement(
                 BoardPageDots,
@@ -21582,7 +17736,6 @@ public partial class MainWindow : Window
 
         }
 
-
         BoardPageDot2.Visibility =
             show
             ?
@@ -21590,15 +17743,10 @@ public partial class MainWindow : Window
             :
             Visibility.Collapsed;
 
-
         UpdateBoardActiveDot(
             GetBoardVisiblePage());
 
-
     }
-
-
-
 
     // 当前页那颗点实心，另一颗半透明
 
@@ -21606,14 +17754,11 @@ public partial class MainWindow : Window
         int page)
     {
 
-
         if(page == boardLastActivePage)
             return;
 
-
         boardLastActivePage =
             page;
-
 
         FadeElement(
             BoardPageDot1,
@@ -21622,7 +17767,6 @@ public partial class MainWindow : Window
             160,
             EasingMode.EaseOut);
 
-
         FadeElement(
             BoardPageDot2,
             page >= 2 ? 1 : 0.32,
@@ -21630,11 +17774,7 @@ public partial class MainWindow : Window
             160,
             EasingMode.EaseOut);
 
-
     }
-
-
-
 
     // 滚轮往下滑：只更新哪颗点是实心的
     // 不做翻页动画也不吸页，保持原生滚动的手感
@@ -21644,25 +17784,20 @@ public partial class MainWindow : Window
         ScrollChangedEventArgs e)
     {
 
-
         if(e.ViewportHeightChange != 0 ||
            e.ExtentHeightChange != 0)
         {
 
             UpdateBoardPaging();
 
-
             return;
 
         }
 
-
         UpdateBoardActiveDot(
             GetBoardVisiblePage());
 
-
     }
-
 
     // ==========================
     // 展板：一句话反馈
@@ -21670,27 +17805,21 @@ public partial class MainWindow : Window
     // 一条 Storyboard 搞定，不用定时器
     // ==========================
 
-
     private void ShowBoardStatus(
         string message)
     {
 
-
         BoardStatus.Text =
             message;
-
 
         DoubleAnimationUsingKeyFrames fade =
             new DoubleAnimationUsingKeyFrames
             {
 
-
                 FillBehavior =
                 FillBehavior.Stop
 
-
             };
-
 
         fade.KeyFrames.Add(
             new DiscreteDoubleKeyFrame(
@@ -21698,13 +17827,11 @@ public partial class MainWindow : Window
                 KeyTime.FromTimeSpan(
                     TimeSpan.Zero)));
 
-
         fade.KeyFrames.Add(
             new EasingDoubleKeyFrame(
                 1,
                 KeyTime.FromTimeSpan(
                     TimeSpan.FromMilliseconds(220))));
-
 
         fade.KeyFrames.Add(
             new EasingDoubleKeyFrame(
@@ -21712,38 +17839,30 @@ public partial class MainWindow : Window
                 KeyTime.FromTimeSpan(
                     TimeSpan.FromMilliseconds(1700))));
 
-
         fade.KeyFrames.Add(
             new EasingDoubleKeyFrame(
                 0,
                 KeyTime.FromTimeSpan(
                     TimeSpan.FromMilliseconds(2300))));
 
-
         Storyboard.SetTarget(
             fade,
             BoardStatus);
-
 
         Storyboard.SetTargetProperty(
             fade,
             new PropertyPath(
                 UIElement.OpacityProperty));
 
-
         Storyboard storyboard =
             new Storyboard();
-
 
         storyboard.Children.Add(
             fade);
 
-
         storyboard.Begin();
 
-
     }
-
 
     // ==========================
     // ==========================
@@ -21756,29 +17875,22 @@ public partial class MainWindow : Window
     private void InitializeTrayIcon()
     {
 
-
         WinForms.ContextMenuStrip menu =
             new WinForms.ContextMenuStrip();
-
 
         WinForms.ToolStripMenuItem showItem =
             new WinForms.ToolStripMenuItem("显示 Dock");
 
-
         showItem.Click +=
             TrayShow_Click;
-
 
         WinForms.ToolStripMenuItem exitItem =
             new WinForms.ToolStripMenuItem("退出软件");
 
-
         exitItem.Click +=
             TrayExit_Click;
 
-
         menu.Items.Add(showItem);
-
 
         // 【本次新增】AeroDock设置中心
         // 点它打开独立的设置窗口
@@ -21788,40 +17900,27 @@ public partial class MainWindow : Window
             new WinForms.ToolStripMenuItem(
                 "AeroDock设置中心");
 
-
         settingsItem.Click +=
             TraySettings_Click;
 
-
         menu.Items.Add(settingsItem);
-
 
         menu.Items.Add(exitItem);
 
-
         trayMenu = menu;
-
 
         trayIcon =
             new WinForms.NotifyIcon();
 
-
         trayIcon.Text = "AeroDock";
-
 
         trayIcon.Icon = LoadTrayIcon();
 
-
         trayIcon.ContextMenuStrip = menu;
-
 
         trayIcon.Visible = true;
 
-
     }
-
-
-
 
     // ==========================
     // 取托盘图标
@@ -21841,10 +17940,8 @@ public partial class MainWindow : Window
                 new Uri(
                     "pack://application:,,,/Assets/app.ico");
 
-
             System.Windows.Resources.StreamResourceInfo? info =
                 Application.GetResourceStream(uri);
-
 
             if(info != null)
             {
@@ -21854,9 +17951,7 @@ public partial class MainWindow : Window
                 Stream stream =
                     info.Stream;
 
-
                 trayIconStream = stream;
-
 
                 return new System.Drawing.Icon(
                     stream);
@@ -21869,15 +17964,11 @@ public partial class MainWindow : Window
 
         }
 
-
-
-
         try
         {
 
             string? exePath =
                 Environment.ProcessPath;
-
 
             if(!string.IsNullOrEmpty(exePath))
             {
@@ -21885,7 +17976,6 @@ public partial class MainWindow : Window
                 System.Drawing.Icon? exeIcon =
                     System.Drawing.Icon.ExtractAssociatedIcon(
                         exePath);
-
 
                 if(exeIcon != null)
                     return exeIcon;
@@ -21898,15 +17988,9 @@ public partial class MainWindow : Window
 
         }
 
-
-
-
         return System.Drawing.SystemIcons.Application;
 
     }
-
-
-
 
     // ==========================
     // 释放托盘资源
@@ -21921,47 +18005,31 @@ public partial class MainWindow : Window
 
             trayIcon.Visible = false;
 
-
             trayIcon.Dispose();
-
 
             trayIcon = null;
 
         }
-
-
-
 
         if(trayMenu != null)
         {
 
             trayMenu.Dispose();
 
-
             trayMenu = null;
 
         }
-
-
-
 
         if(trayIconStream != null)
         {
 
             trayIconStream.Dispose();
 
-
             trayIconStream = null;
 
         }
 
-
-
-
     }
-
-
-
 
     // ==========================
     // 托盘菜单：显示 Dock
@@ -21974,9 +18042,7 @@ public partial class MainWindow : Window
 
         Show();
 
-
         Activate();
-
 
         // 重新贴回桌面层
         // 与启动时保持一致
@@ -21986,9 +18052,6 @@ public partial class MainWindow : Window
             this);
 
     }
-
-
-
 
     // ==========================
     // 托盘菜单：退出软件
@@ -22004,9 +18067,7 @@ public partial class MainWindow : Window
 
         isExiting = true;
 
-
         DisposeTrayIcon();
-
 
         // 【本次改动】设置中心窗口如果开着，先真正关掉再退出
         // 它在 OnClosing 里默认只隐藏（Cancel = true），
@@ -22016,13 +18077,9 @@ public partial class MainWindow : Window
         if(settingsCenterWindow != null)
             settingsCenterWindow.CloseForShutdown();
 
-
         Application.Current.Shutdown();
 
     }
-
-
-
 
     // ==========================
     // 关闭窗口 = 隐藏窗口
@@ -22039,73 +18096,44 @@ public partial class MainWindow : Window
 
             e.Cancel = true;
 
-
             Hide();
 
         }
-
-
-
 
         base.OnClosing(e);
 
     }
 
-
-
-
     // ==========================
     // 关闭释放
     // ==========================
-
 
     protected override void OnClosed(
         EventArgs e)
     {
 
-
-
         if(watcher != null)
         {
 
-
             watcher.Stop();
-
-
 
             watcher = null;
 
-
-
         }
-
-
-
-
-
-
 
         CompositionTarget.Rendering -=
             DockRendering;
-
-
-
-
-
-
 
         // 托盘图标必须显式释放
         // 否则图标会赖在通知区域不走
 
         DisposeTrayIcon();
 
-
-
+        DisposeLiquidGlass();
 
         // 展板配置落盘
 
         SaveBoardApps();
-
 
         // 【本次改动】兜底：不论哪条路径关掉 Dock，都顺手收拾设置中心
         // 正常退出走 TrayExit_Click 已经关过一次（重复 Close 是空操作）
@@ -22113,17 +18141,9 @@ public partial class MainWindow : Window
         if(settingsCenterWindow != null)
             settingsCenterWindow.CloseForShutdown();
 
-
         base.OnClosed(e);
 
-
-
     }
-
-
-
-
-
 
     // ==========================================================
     // 【本次新增】托盘 →「AeroDock设置中心」
@@ -22135,11 +18155,9 @@ public partial class MainWindow : Window
     // 挤出动画 / 右键删除：一行都没有改
     // ==========================================================
 
-
     // 设置中心窗口（单例，重复点托盘不会开出第二个）
 
     private SettingsWindow? settingsCenterWindow = null;
-
 
     // 托盘菜单：AeroDock设置中心
 
@@ -22152,7 +18170,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void ShowDockSettingsCenter()
     {
 
@@ -22163,19 +18180,15 @@ public partial class MainWindow : Window
                 settingsCenterWindow =
                     new SettingsWindow(this);
 
-
             // 每次打开都重新读一遍本地存档
             // 界面上显示的一定是当前真正生效的值
 
             settingsCenterWindow.ReloadFromStore();
 
-
             if(!settingsCenterWindow.IsVisible)
                 settingsCenterWindow.Show();
 
-
             settingsCenterWindow.Activate();
-
 
             // 托盘菜单刚关掉，前台还挂在系统托盘上
             // 这里顶一下保证窗口显示在最前面，顶完立刻取消置顶
@@ -22199,7 +18212,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ----------------------------------------------------------
     // 端口：材质两个滑块（背景透明度 / 背景模糊度）
     // ----------------------------------------------------------
@@ -22217,7 +18229,6 @@ public partial class MainWindow : Window
             blur);
 
     }
-
 
     // ----------------------------------------------------------
     // 端口：材质预设（0 = 经典亚克力 / 1 = 极简纯色 / 2 = 高光质感）
@@ -22237,7 +18248,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public void SettingsCenter_ApplyMaterialPreset(
         int preset)
     {
@@ -22248,7 +18258,6 @@ public partial class MainWindow : Window
             true);
 
     }
-
 
     // ----------------------------------------------------------
     // 端口：展板材质两个滑块（展板透明度 / 展板模糊度）
@@ -22267,7 +18276,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public double SettingsCenter_LaunchBoardBlur
     {
 
@@ -22279,7 +18287,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     public void SettingsCenter_ApplyLaunchBoardMaterial(
         double opacity,
@@ -22296,7 +18303,6 @@ public partial class MainWindow : Window
                 1.0,
                 0.8);
 
-
         launchBoardBlurValue =
             ClampDockSetting(
                 blur,
@@ -22304,11 +18310,9 @@ public partial class MainWindow : Window
                 100.0,
                 30.0);
 
-
         ApplyLaunchBoardMaterial();
 
     }
-
 
     // ----------------------------------------------------------
     // 端口：展板自定义壁纸
@@ -22331,7 +18335,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public double SettingsCenter_LaunchBoardWallpaperOpacity
     {
 
@@ -22343,7 +18346,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     public bool SettingsCenter_ApplyLaunchBoardWallpaper(
         string? path,
@@ -22357,12 +18359,10 @@ public partial class MainWindow : Window
                 1.0,
                 0.8);
 
-
         return ApplyLaunchBoardWallpaper(
             path);
 
     }
-
 
     public void SettingsCenter_ApplyLaunchBoardWallpaperOpacity(
         double opacity)
@@ -22377,7 +18377,6 @@ public partial class MainWindow : Window
                     0.0,
                     1.0,
                     0.8);
-
 
             if(LaunchBoardWallpaper != null)
             {
@@ -22402,7 +18401,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 设置中心拖动 / 滚轮时实时调用：
     // 只改 ImageBrush.Viewbox，不重建画刷、不重新解码。
     // Viewbox 直接框源图，UniformToFill 原本裁掉的边缘也能拖回来。
@@ -22425,7 +18423,6 @@ public partial class MainWindow : Window
                     LaunchBoardWallpaperCropScaleMax,
                     1.0);
 
-
             double safeReferenceWidth =
                 ClampDockSetting(
                     referenceWidth,
@@ -22440,11 +18437,9 @@ public partial class MainWindow : Window
                     10000.0,
                     LaunchBoardWallpaperReferenceHeight);
 
-
             double referenceAspect =
                 safeReferenceWidth /
                 safeReferenceHeight;
-
 
             ImageBrush? brush =
                 LaunchBoardWallpaper != null
@@ -22463,7 +18458,6 @@ public partial class MainWindow : Window
                 ? source.PixelWidth / (double)source.PixelHeight
                 : referenceAspect;
 
-
             // 与设置中心完全相同的边界规则：
             // 1.0 缩放时先算出整张图铺满参考框后的显示尺寸，
             // 超出的部分就是允许拖动的范围
@@ -22478,7 +18472,6 @@ public partial class MainWindow : Window
                     safeReferenceHeight,
                     safeReferenceWidth / sourceAspect);
 
-
             double maxOffsetX =
                 Math.Max(
                     0.0,
@@ -22490,7 +18483,6 @@ public partial class MainWindow : Window
                     0.0,
                     (displayedHeight * safeScale - safeReferenceHeight) /
                     2.0);
-
 
             double safeOffsetX =
                 ClampDockSetting(
@@ -22505,7 +18497,6 @@ public partial class MainWindow : Window
                     -maxOffsetY,
                     maxOffsetY,
                     0.0);
-
 
             launchBoardWallpaperScaleValue =
                 safeScale;
@@ -22522,16 +18513,13 @@ public partial class MainWindow : Window
             launchBoardWallpaperCropReferenceHeight =
                 safeReferenceHeight;
 
-
             if(brush == null)
                 return;
-
 
             if(LaunchBoardWallpaper == null)
                 return;
 
             var wallpaperLayer = LaunchBoardWallpaper;
-
 
             // 设置中心预览的取景框比例与展板一致（900:650），
             // 偏移量先按它换算成源图里的归一化中心，
@@ -22543,7 +18531,6 @@ public partial class MainWindow : Window
             double previewBaseHeight =
                 Math.Min(1.0, sourceAspect / referenceAspect);
 
-
             double centerX =
                 0.5 -
                 (safeOffsetX / safeReferenceWidth) *
@@ -22554,13 +18541,11 @@ public partial class MainWindow : Window
                 (safeOffsetY / safeReferenceHeight) *
                 previewBaseHeight / safeScale;
 
-
             double boardWidth =
                 wallpaperLayer.ActualWidth;
 
             double boardHeight =
                 wallpaperLayer.ActualHeight;
-
 
             // 展板折叠时 ActualWidth / Height 还是 0，
             // 依次退回控件声明的 900 x 650，最后才用参考尺寸
@@ -22585,7 +18570,6 @@ public partial class MainWindow : Window
 
                 }
 
-
                 boardWidth =
                     declaredWidth > 0 &&
                     !double.IsNaN(declaredWidth) &&
@@ -22594,7 +18578,6 @@ public partial class MainWindow : Window
                     : safeReferenceWidth;
 
             }
-
 
             if(!(boardHeight > 0) ||
                double.IsNaN(boardHeight) ||
@@ -22616,7 +18599,6 @@ public partial class MainWindow : Window
 
                 }
 
-
                 boardHeight =
                     declaredHeight > 0 &&
                     !double.IsNaN(declaredHeight) &&
@@ -22626,11 +18608,9 @@ public partial class MainWindow : Window
 
             }
 
-
             double boardAspect =
                 boardWidth /
                 boardHeight;
-
 
             double boardBaseWidth =
                 Math.Min(1.0, boardAspect / sourceAspect);
@@ -22638,13 +18618,11 @@ public partial class MainWindow : Window
             double boardBaseHeight =
                 Math.Min(1.0, sourceAspect / boardAspect);
 
-
             double windowWidth =
                 boardBaseWidth / safeScale;
 
             double windowHeight =
                 boardBaseHeight / safeScale;
-
 
             centerX =
                 ClampDockSetting(
@@ -22659,7 +18637,6 @@ public partial class MainWindow : Window
                     windowHeight / 2.0,
                     1.0 - windowHeight / 2.0,
                     0.5);
-
 
             brush.Stretch =
                 Stretch.UniformToFill;
@@ -22680,13 +18657,11 @@ public partial class MainWindow : Window
                     windowWidth,
                     windowHeight);
 
-
             // 旧版本用的是 RelativeTransform；这里显式清掉，
             // 避免读到旧对象 / 旧代码留下的缩放和位移
 
             brush.RelativeTransform =
                 Transform.Identity;
-
 
             wallpaperLayer.InvalidateVisual();
 
@@ -22705,7 +18680,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 展板尺寸不总是 900 x 650：小屏幕打开时会按工作区整体缩放，
     // 但始终保持 900:650。尺寸一变就按当前控件实际宽高重新套一次
     // Viewbox，确保打开 / 收起 / 改 DPI / 换显示器后取景窗口仍然精确。
@@ -22718,11 +18692,9 @@ public partial class MainWindow : Window
         if(string.IsNullOrWhiteSpace(launchBoardWallpaperPath))
             return;
 
-
         if(LaunchBoardWallpaper == null ||
            !(LaunchBoardWallpaper.Background is ImageBrush))
             return;
-
 
         SettingsCenter_ApplyLaunchBoardWallpaperCrop(
             launchBoardWallpaperScaleValue,
@@ -22732,7 +18704,6 @@ public partial class MainWindow : Window
             launchBoardWallpaperCropReferenceHeight);
 
     }
-
 
     public bool SettingsCenter_ClearLaunchBoardWallpaper()
     {
@@ -22744,7 +18715,6 @@ public partial class MainWindow : Window
         bool cleared =
             ClearLaunchBoardWallpaperVisual();
 
-
         if(cleared)
         {
 
@@ -22753,11 +18723,9 @@ public partial class MainWindow : Window
 
         }
 
-
         return cleared;
 
     }
-
 
     // 应用路径：路径为空 / 文件不存在 / 解码失败 → 收起壁纸层
     // 成功返回 true，设置中心可以据此提示用户
@@ -22769,7 +18737,6 @@ public partial class MainWindow : Window
         string value =
             (path ?? string.Empty).Trim();
 
-
         // 空路径 = 用户明确清除壁纸，不是错误
 
         if(value.Length == 0)
@@ -22777,7 +18744,6 @@ public partial class MainWindow : Window
 
             bool cleared =
                 ClearLaunchBoardWallpaperVisual();
-
 
             if(cleared)
             {
@@ -22787,11 +18753,9 @@ public partial class MainWindow : Window
 
             }
 
-
             return cleared;
 
         }
-
 
         try
         {
@@ -22805,7 +18769,6 @@ public partial class MainWindow : Window
 
             }
 
-
             if(!File.Exists(value))
             {
 
@@ -22815,14 +18778,12 @@ public partial class MainWindow : Window
 
             }
 
-
             // 读取 + 解码：失败会带着真实原因抛到下面的 catch
             // 这里不再返回 null 静默结束
 
             BitmapImage image =
                 LoadBitmapWithoutLock(
                     value);
-
 
             if(image.PixelWidth <= 0 ||
                image.PixelHeight <= 0)
@@ -22832,7 +18793,6 @@ public partial class MainWindow : Window
                     "图片解码后的尺寸为 0×0，文件可能已损坏。");
 
             }
-
 
             // 关键修复：真正生成一个新的 ImageBrush 并赋给 Background
             // 不再依赖 XAML 里那个可能被冻结 / 没有接到控件上的旧画刷
@@ -22853,7 +18813,6 @@ public partial class MainWindow : Window
 
                 };
 
-
             // 不冻结画刷：设置中心拖动 / 滚轮时要实时修改
             // Viewbox。冻结后这些属性全部只读。
             // 图片本身已经由 LoadBitmapWithoutLock 冻结，
@@ -22862,10 +18821,8 @@ public partial class MainWindow : Window
             brush.RelativeTransform =
                 Transform.Identity;
 
-
             LaunchBoardWallpaper.Background =
                 brush;
-
 
             // 显式层级：壁纸在玻璃层（默认 0）之上
             // 图标 / 文字 / 按钮等浮层统一为 2
@@ -22883,19 +18840,16 @@ public partial class MainWindow : Window
 
             }
 
-
             LaunchBoardWallpaper.Opacity =
                 launchBoardWallpaperOpacityValue;
 
             LaunchBoardWallpaper.Visibility =
                 Visibility.Visible;
 
-
             // 只有真正赋值成功后才记住路径
 
             launchBoardWallpaperPath =
                 value;
-
 
             // 强制走一次布局 / 重绘
             // 展板折叠时调用也安全，下次打开会直接拿到新图
@@ -22903,7 +18857,6 @@ public partial class MainWindow : Window
             LaunchBoardWallpaper.InvalidateVisual();
 
             LaunchBoard?.UpdateLayout();
-
 
             // 换图 / 启动恢复时立刻套用当前裁剪参数
             // 新画刷默认是未变换的，这里把它拉回用户上次的位置
@@ -22915,7 +18868,6 @@ public partial class MainWindow : Window
                 launchBoardWallpaperCropReferenceWidth,
                 launchBoardWallpaperCropReferenceHeight);
 
-
             Debug.WriteLine(
                 "展板壁纸：已应用 " +
                 value +
@@ -22925,7 +18877,6 @@ public partial class MainWindow : Window
                 image.PixelHeight +
                 "，Opacity=" +
                 launchBoardWallpaperOpacityValue);
-
 
             return true;
 
@@ -22942,7 +18893,6 @@ public partial class MainWindow : Window
             launchBoardWallpaperPath =
                 "";
 
-
             ShowLaunchBoardWallpaperError(
                 "加载失败",
                 "图片解码失败，请确保图片未损坏。\n\n" +
@@ -22955,13 +18905,11 @@ public partial class MainWindow : Window
                 "请先用画图或看图软件另存为 PNG / JPG 再试。",
                 ex);
 
-
             return false;
 
         }
 
     }
-
 
     private bool ClearLaunchBoardWallpaperVisual(
         bool showErrors = true)
@@ -22987,7 +18935,6 @@ public partial class MainWindow : Window
 
             }
 
-
             return true;
 
         }
@@ -22997,7 +18944,6 @@ public partial class MainWindow : Window
             Debug.WriteLine(
                 "展板壁纸：清除壁纸层失败: " +
                 ex.Message);
-
 
             if(showErrors)
             {
@@ -23009,13 +18955,11 @@ public partial class MainWindow : Window
 
             }
 
-
             return false;
 
         }
 
     }
-
 
     // 关键：ReadAllBytes + MemoryStream + BitmapCacheOption.OnLoad
     // 不再让 WPF 通过 FileStream / Uri 直接接触磁盘文件：
@@ -23054,7 +18998,6 @@ public partial class MainWindow : Window
 
         }
 
-
         if(bytes.Length == 0)
         {
 
@@ -23064,7 +19007,6 @@ public partial class MainWindow : Window
 
         }
 
-
         try
         {
 
@@ -23072,7 +19014,6 @@ public partial class MainWindow : Window
                 new MemoryStream(
                     bytes,
                     writable: false);
-
 
             BitmapImage image =
                 new BitmapImage();
@@ -23099,7 +19040,6 @@ public partial class MainWindow : Window
             // MemoryStream 离开 using 后图片仍然可用
             image.Freeze();
 
-
             return image;
 
         }
@@ -23119,7 +19059,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 所有壁纸相关错误统一从这里弹出，绝不只写 Debug
 
     private static void ShowLaunchBoardWallpaperError(
@@ -23135,13 +19074,11 @@ public partial class MainWindow : Window
             "\n详细原因：" +
             ex.Message;
 
-
         Debug.WriteLine(
             "展板壁纸：" +
             title +
             " - " +
             message);
-
 
         MessageBox.Show(
             message,
@@ -23151,7 +19088,6 @@ public partial class MainWindow : Window
             MessageBoxImage.Warning);
 
     }
-
 
     // 从 JSON 里读一个裁剪数字：
     // 键缺失 / 类型不对 / NaN / Infinity 全部回退默认值
@@ -23195,7 +19131,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // 启动时自动恢复：独立 JSON，损坏 / 没权限一律回默认
     // 必须等 InitializeComponent 之后调用（控件字段已就绪）
 
@@ -23221,7 +19156,6 @@ public partial class MainWindow : Window
 
         double referenceHeight =
             launchBoardWallpaperCropReferenceHeight;
-
 
         try
         {
@@ -23260,7 +19194,6 @@ public partial class MainWindow : Window
 
                         }
 
-
                         if(root.TryGetProperty(
                                "opacity",
                                out JsonElement opacityElement) &&
@@ -23274,7 +19207,6 @@ public partial class MainWindow : Window
                                 value;
 
                         }
-
 
                         // 裁剪参数：旧配置没有这些键时保持默认 1.0 / 0 / 0
 
@@ -23327,14 +19259,12 @@ public partial class MainWindow : Window
 
         }
 
-
         launchBoardWallpaperOpacityValue =
             ClampDockSetting(
                 opacity,
                 0.0,
                 1.0,
                 0.8);
-
 
         // 裁剪参数：缩放与参考尺寸夹回安全区间
         // 位移的实际边界依赖缩放值，交给
@@ -23367,7 +19297,6 @@ public partial class MainWindow : Window
                 10000.0,
                 LaunchBoardWallpaperReferenceHeight);
 
-
         // 旧版本参考框是 300x200（3:2），与展板 900x650 不同比例，
         // 拖到边上仍会差一截。这里统一换算到与展板同比例的新参考框；
         // 位移按旧参考尺寸等比缩放，用户原来的取景中心基本不变。
@@ -23380,17 +19309,14 @@ public partial class MainWindow : Window
             LaunchBoardWallpaperReferenceHeight /
             launchBoardWallpaperCropReferenceHeight;
 
-
         launchBoardWallpaperCropReferenceWidth =
             LaunchBoardWallpaperReferenceWidth;
 
         launchBoardWallpaperCropReferenceHeight =
             LaunchBoardWallpaperReferenceHeight;
 
-
         launchBoardWallpaperPath =
             path.Trim();
-
 
         // 文件不存在 / 解码失败时：
         // ApplyLaunchBoardWallpaper 会清空壁纸层、弹窗说明原因，
@@ -23401,6 +19327,7 @@ public partial class MainWindow : Window
 
     }
 
+    // 启动位置逻辑已拆分至 MainWindow.StartupPosition.cs
 
     // ----------------------------------------------------------
     // 端口：位置锁定
@@ -23418,7 +19345,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public void SettingsCenter_SetLocked(
         bool locked)
     {
@@ -23427,7 +19353,6 @@ public partial class MainWindow : Window
             locked);
 
     }
-
 
     // ----------------------------------------------------------
     // 端口：开机自启动（注册表就是它的记忆）
@@ -23445,7 +19370,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public void SettingsCenter_SetStartupEnabled(
         bool enabled)
     {
@@ -23454,7 +19378,6 @@ public partial class MainWindow : Window
             enabled);
 
     }
-
 
     // ----------------------------------------------------------
     // 端口：桌面图标处理模式（IconMode.txt 就是它的记忆）
@@ -23473,7 +19396,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public void SettingsCenter_SetIconModeKeepOnDesktop()
     {
 
@@ -23482,7 +19404,6 @@ public partial class MainWindow : Window
 
     }
 
-
     public void SettingsCenter_SetIconModeMoveToStore()
     {
 
@@ -23490,7 +19411,6 @@ public partial class MainWindow : Window
             DockIconMode.MoveToStore);
 
     }
-
 
     // ----------------------------------------------------------
     // 端口：壁纸取色
@@ -23507,7 +19427,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     public void SettingsCenter_ToggleWallpaperTint()
     {
@@ -23538,7 +19457,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================================================
     // 【同一区的下一段】重启恢复「锁定位置 / 壁纸取色」
     // ==========================================================
@@ -23555,14 +19473,12 @@ public partial class MainWindow : Window
     // 一律只是回默认（不锁定、不取色），不弹窗、不挡启动
     // ==========================================================
 
-
     private void LoadExtraDockSettingsFromStore()
     {
 
         bool locked = false;
 
         bool tinted = false;
-
 
         try
         {
@@ -23574,7 +19490,6 @@ public partial class MainWindow : Window
                     File.ReadAllText(
                         DockSettingsStorePath);
 
-
                 if(!string.IsNullOrWhiteSpace(json))
                 {
 
@@ -23583,12 +19498,10 @@ public partial class MainWindow : Window
                             .Deserialize<Dictionary<string,double>>(
                                 json);
 
-
                     if(data != null)
                     {
 
                         double value;
-
 
                         if(data.TryGetValue(
                             "locked",
@@ -23599,7 +19512,6 @@ public partial class MainWindow : Window
                                 value >= 0.5;
 
                         }
-
 
                         if(data.TryGetValue(
                             "wallpaperTint",
@@ -23628,7 +19540,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 1) 锁定位置：绝对值直接设
         //    与存档不同才动，避免无谓地清一遍拖动标记
 
@@ -23653,7 +19564,6 @@ public partial class MainWindow : Window
             }
 
         }
-
 
         // 2) 壁纸取色：它是个开关，只有“存档与当前不一致”才点一下
         //    取色成功后 isDockTinted 会自己变 true，文字与材质同时刷新
@@ -23687,7 +19597,6 @@ public partial class MainWindow : Window
 
     }
 
-
     // ==========================
     // 展板：进入 / 退出批量管理模式
     // ==========================
@@ -23699,11 +19608,9 @@ public partial class MainWindow : Window
         if(isBoardBatchMode == active)
             return;
 
-
         isBoardBatchMode = active;
 
         BoardBatchMode = active;
-
 
         // 进出批量模式都清掉展板拖动状态
         // 免得上一次按下留下“已武装”的拖拽标记
@@ -23714,12 +19621,10 @@ public partial class MainWindow : Window
 
         boardDragStarted = false;
 
-
         // 每次状态切换都从“全不选”开始
         // 避免上次留下的选中项被误删
 
         ClearBoardSelection();
-
 
         if(BoardManageButton != null)
         {
@@ -23728,7 +19633,6 @@ public partial class MainWindow : Window
                 active ? "完成" : "管理";
 
         }
-
 
         if(BoardBatchBar != null)
         {
@@ -23740,7 +19644,6 @@ public partial class MainWindow : Window
                 active ? 1 : 0;
 
         }
-
 
         // 批量操作栏在底部，状态文字往上让一点
         // 退出批量模式时恢复原来的位置
@@ -23755,13 +19658,11 @@ public partial class MainWindow : Window
 
         }
 
-
         if(active)
         {
 
             // 收起上一秒还悬停着的应用名称气泡
             DismissIconTip();
-
 
             // 先让容器全部生成，选择标记才能立刻定位
             BoardPanel?.UpdateLayout();
@@ -23772,7 +19673,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // ==========================
     // 展板：全选 / 取消全选 / 切换选中
@@ -23788,7 +19688,6 @@ public partial class MainWindow : Window
         SetBoardBatchMode(!isBoardBatchMode);
 
     }
-
 
     private void BoardSelectAllButton_Click(
         object sender,
@@ -23806,9 +19705,7 @@ public partial class MainWindow : Window
 
         }
 
-
         BoardPanel?.UpdateLayout();
-
 
         foreach(AppItem app in boardApps)
         {
@@ -23819,7 +19716,6 @@ public partial class MainWindow : Window
 
         }
 
-
         ShowBoardStatus(
             "已全选 "
             +
@@ -23828,7 +19724,6 @@ public partial class MainWindow : Window
             " 个图标");
 
     }
-
 
     private void BoardSelectNoneButton_Click(
         object sender,
@@ -23843,7 +19738,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private void ToggleBoardSelection(
         AppItem app)
     {
@@ -23851,10 +19745,8 @@ public partial class MainWindow : Window
         if(app == null)
             return;
 
-
         bool selected =
             !boardSelectedApps.Contains(app);
-
 
         if(selected)
         {
@@ -23869,11 +19761,9 @@ public partial class MainWindow : Window
 
         }
 
-
         SetBoardSelectionVisual(
             app,
             selected);
-
 
         ShowBoardStatus(
             selected
@@ -23886,12 +19776,10 @@ public partial class MainWindow : Window
 
     }
 
-
     private void ClearBoardSelection()
     {
 
         boardSelectedApps.Clear();
-
 
         foreach(AppItem app in boardApps)
         {
@@ -23901,7 +19789,6 @@ public partial class MainWindow : Window
         }
 
     }
-
 
     // 把“选中”写进模板根 Border 的附加属性
     // 模板里的遮罩 / 右上角对勾会自动跟着显示
@@ -23914,10 +19801,8 @@ public partial class MainWindow : Window
         if(app == null)
             return;
 
-
         Border? border =
             FindBoardIconBorder(app);
-
 
         if(border != null)
         {
@@ -23928,7 +19813,6 @@ public partial class MainWindow : Window
 
     }
 
-
     private Border? FindBoardIconBorder(
         AppItem app)
     {
@@ -23936,21 +19820,17 @@ public partial class MainWindow : Window
         if(BoardPanel == null)
             return null;
 
-
         DependencyObject? container =
             BoardPanel.ItemContainerGenerator
                      .ContainerFromItem(app)
             as DependencyObject;
 
-
         if(container == null)
             return null;
-
 
         return FindBoardIconBorderInVisualTree(container);
 
     }
-
 
     private static Border? FindBoardIconBorderInVisualTree(
         DependencyObject root)
@@ -23959,10 +19839,8 @@ public partial class MainWindow : Window
         if(root is Border border)
             return border;
 
-
         int count =
             VisualTreeHelper.GetChildrenCount(root);
-
 
         for(int i = 0;
             i < count;
@@ -23973,18 +19851,14 @@ public partial class MainWindow : Window
                 FindBoardIconBorderInVisualTree(
                     VisualTreeHelper.GetChild(root, i));
 
-
             if(found != null)
                 return found;
 
         }
 
-
         return null;
 
     }
-
-
 
     // ==========================
     // 展板：删除选中的图标
@@ -24002,10 +19876,8 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
-
         int selectedCount =
             boardSelectedApps.Count;
-
 
         if(selectedCount <= 0)
         {
@@ -24015,7 +19887,6 @@ public partial class MainWindow : Window
             return;
 
         }
-
 
         // 弹确认框期间打标记
         // 防止弹框抢焦点触发 Window_Deactivated，把展板误关
@@ -24046,10 +19917,8 @@ public partial class MainWindow : Window
 
         }
 
-
         if(result != MessageBoxResult.Yes)
             return;
-
 
         // 先拍快照：删除过程中 boardApps 会变
         // 直接遍历 boardSelectedApps 会抛集合已修改异常
@@ -24057,11 +19926,9 @@ public partial class MainWindow : Window
         List<AppItem> selected =
             new List<AppItem>(boardSelectedApps);
 
-
         int removed = 0;
 
         int failed = 0;
-
 
         // 收纳模式下 TryMoveBackToDesktop 可能再弹提示框
         // 整个循环都打标记，展板不会被这些弹框误关
@@ -24077,10 +19944,8 @@ public partial class MainWindow : Window
                 int index =
                     boardApps.IndexOf(app);
 
-
                 if(index < 0)
                     continue;
-
 
                 // 模式A：什么都不做，直接返回 true
                 // 模式B：把收纳目录里的文件移回桌面
@@ -24095,11 +19960,14 @@ public partial class MainWindow : Window
 
                 }
 
-
                 // 只从数据集合里移除，绝不做 File.Delete
 
-                boardApps.RemoveAt(index);
+                string removedSource =
+                    index < boardSourcePaths.Count
+                    ? boardSourcePaths[index]
+                    : "";
 
+                boardApps.RemoveAt(index);
 
                 if(index < boardSourcePaths.Count)
                 {
@@ -24108,6 +19976,7 @@ public partial class MainWindow : Window
 
                 }
 
+                CleanupBoardShortcutCacheFile(removedSource);
 
                 boardSelectedApps.Remove(app);
 
@@ -24123,7 +19992,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 保存 JSON / 文本配置并刷新 UI
         // boardApps 的 CollectionChanged 已经负责更新空态与分页
 
@@ -24133,7 +20001,6 @@ public partial class MainWindow : Window
             SaveBoardApps();
 
         }
-
 
         if(removed > 0)
         {
@@ -24163,7 +20030,6 @@ public partial class MainWindow : Window
 
         }
 
-
         // 全部成功 → 自动回到普通模式
         // 还有失败项 → 留在批量模式，方便用户直接重试
 
@@ -24176,11 +20042,7 @@ public partial class MainWindow : Window
 
     }
 
-
-
 }
-
-
 
 // ==========================
 // 全文件类型支持：统一图标提取
@@ -24194,7 +20056,6 @@ public partial class MainWindow : Window
 internal static class ShellIconProvider
 {
 
-
     // 图像列表尺寸
     // JUMBO = 256x256（首选）
     // 系统给不出来再退到 EXTRA LARGE / LARGE
@@ -24205,19 +20066,15 @@ internal static class ShellIconProvider
 
     private const int SHIL_JUMBO = 4;
 
-
     // 只问"图标索引"，图标本体从图像列表里取
 
     private const uint SHGFI_SYSICONINDEX = 0x000004000;
-
 
     // 取图标时保留透明通道
 
     private const int ILD_TRANSPARENT = 0x1;
 
-
     private const uint FILE_ATTRIBUTE_NORMAL = 0x80;
-
 
     // 借一个不存在的 .exe 名字去问系统要"普通程序"图标
     // 带 SHGFI_USEFILEATTRIBUTES，不会真的去访问磁盘
@@ -24225,9 +20082,7 @@ internal static class ShellIconProvider
     private const string DefaultAppProbe =
         "GlassDock.default.app.exe";
 
-
     private const uint SHGFI_USEFILEATTRIBUTES = 0x10;
-
 
     // 体检门槛：小于 32 的一律不要
     // 避免把 16x16 的小图标拉大成马赛克
@@ -24235,12 +20090,10 @@ internal static class ShellIconProvider
     private const int MinIconSize =
         IconExtractor.MinSize;
 
-
     // 优先门槛：能到 48 以上最好（外置 .ico 常常是 256）
 
     private const int GoodIconSize =
         48;
-
 
     // ==========================
     // 画布归一化参数
@@ -24254,25 +20107,21 @@ internal static class ShellIconProvider
     private const int ContentProbeLimit =
         64;
 
-
     // 算内容范围时只认真正不透明的像素
     // 16 起步可以避开抗锯齿边缘，又不至于漏掉深色图标
 
     private const int ContentAlpha =
         16;
 
-
     // 内容两条边都还不到画布的 60% 才算"大画布小内容"
 
     private const int ContentFillPercent =
         60;
 
-
     // IImageList 的 IID
 
     private static readonly Guid IID_IImageList =
         new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
-
 
     // 同一个路径只取一次
     // 展板翻页 / Dock 重排都不该反复问系统
@@ -24281,14 +20130,12 @@ internal static class ShellIconProvider
         new Dictionary<string, ImageSource?>(
             StringComparer.OrdinalIgnoreCase);
 
-
     // IconPath 兜底文件也只读一次
     // 不然每次刷新都要重新解码一遍
 
     private static readonly Dictionary<string, ImageSource?> fileCache =
         new Dictionary<string, ImageSource?>(
             StringComparer.OrdinalIgnoreCase);
-
 
     [StructLayout(
         LayoutKind.Sequential,
@@ -24313,7 +20160,6 @@ internal static class ShellIconProvider
         public string szTypeName;
 
     }
-
 
     [StructLayout(LayoutKind.Sequential)]
     private struct IMAGELISTDRAWPARAMS
@@ -24354,7 +20200,6 @@ internal static class ShellIconProvider
         public int crEffect;
 
     }
-
 
     // 只用到 GetIcon，但 vtable 顺序必须完整
     // 少一个方法，GetIcon 就会跳到错误的地址
@@ -24411,7 +20256,6 @@ internal static class ShellIconProvider
 
     }
 
-
     [DllImport(
         "shell32.dll",
         CharSet = CharSet.Unicode)]
@@ -24421,7 +20265,6 @@ internal static class ShellIconProvider
         ref SHFILEINFO psfi,
         uint cbFileInfo,
         uint uFlags);
-
 
     // shell32 的序号导出：拿系统图像列表
 
@@ -24433,11 +20276,9 @@ internal static class ShellIconProvider
         ref Guid riid,
         out IImageList ppv);
 
-
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(
         IntPtr hIcon);
-
 
     // 对外唯一入口
     // 全类型通吃：exe / lnk / txt / pdf / zip / jpg / url / 文件夹
@@ -24447,14 +20288,11 @@ internal static class ShellIconProvider
         string? path)
     {
 
-
         if(string.IsNullOrWhiteSpace(path))
             return null;
 
-
         string key =
             path.Trim();
-
 
         lock(iconCache)
         {
@@ -24470,10 +20308,8 @@ internal static class ShellIconProvider
 
         }
 
-
         ImageSource? icon =
             BuildVerified(key);
-
 
         lock(iconCache)
         {
@@ -24483,14 +20319,9 @@ internal static class ShellIconProvider
 
         }
 
-
         return icon;
 
-
     }
-
-
-
 
     // ==========================
     // 带体检的入口
@@ -24508,7 +20339,6 @@ internal static class ShellIconProvider
         string path)
     {
 
-
         // 老逻辑先跑，再统一过一道画布归一化：
         // 256 画布里只有一个 48 的图案时先裁到图案，
         // 否则 50x50 的 Image 会把它渲染成左上角的一个小点
@@ -24517,12 +20347,10 @@ internal static class ShellIconProvider
             NormalizeIcon(
                 Build(path));
 
-
         bool shellOk =
             IsUsable(
                 shell,
                 MinIconSize);
-
 
         // 高清图（256 / 48）直接放行
         // 老逻辑对绝大多数软件都会走到这里，行为完全不变
@@ -24535,17 +20363,14 @@ internal static class ShellIconProvider
 
         }
 
-
         ImageSource? fallback =
             NormalizeIcon(
                 BuildFromFallback(path));
-
 
         bool fallbackOk =
             IsUsable(
                 fallback,
                 MinIconSize);
-
 
         if(shellOk &&
            fallbackOk)
@@ -24562,25 +20387,19 @@ internal static class ShellIconProvider
 
             }
 
-
             return shell;
 
         }
 
-
         if(shellOk)
             return shell;
-
 
         if(fallbackOk)
             return fallback;
 
-
         return null;
 
-
     }
-
 
     // ==========================
     // 兜底链
@@ -24596,10 +20415,8 @@ internal static class ShellIconProvider
         try
         {
 
-
             string iconFile =
                 IconExtractor.FindExternalIcon(path);
-
 
             if(iconFile.Length > 0)
             {
@@ -24608,7 +20425,6 @@ internal static class ShellIconProvider
                     LoadIconFile(
                         iconFile,
                         GoodIconSize);
-
 
                 if(fromFile != null)
                 {
@@ -24619,7 +20435,6 @@ internal static class ShellIconProvider
 
             }
 
-
             using(GdiIcon? icon =
                 IconExtractor.GetBestIcon(path))
             {
@@ -24627,7 +20442,6 @@ internal static class ShellIconProvider
                 return FromIcon(icon);
 
             }
-
 
         }
         catch(Exception ex)
@@ -24638,13 +20452,11 @@ internal static class ShellIconProvider
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
-
 
     // ==========================
     // 解码 .ico 文件（外置图标用）
@@ -24660,13 +20472,10 @@ internal static class ShellIconProvider
         try
         {
 
-
             if(!File.Exists(iconPath))
                 return null;
 
-
             BitmapDecoder decoder;
-
 
             using(FileStream stream =
                 new FileStream(
@@ -24684,14 +20493,11 @@ internal static class ShellIconProvider
 
             }
 
-
             BitmapFrame? best =
                 null;
 
-
             int bestSize =
                 0;
-
 
             foreach(BitmapFrame frame in decoder.Frames)
             {
@@ -24701,32 +20507,25 @@ internal static class ShellIconProvider
                         frame.PixelWidth,
                         frame.PixelHeight);
 
-
                 if(size <= bestSize)
                     continue;
 
-
                 bestSize =
                     size;
-
 
                 best =
                     frame;
 
             }
 
-
             if(best == null ||
                bestSize < minSize)
                 return null;
 
-
             if(best.CanFreeze)
                 best.Freeze();
 
-
             return best;
-
 
         }
         catch(Exception ex)
@@ -24737,13 +20536,11 @@ internal static class ShellIconProvider
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
-
 
     // ==========================
     // GDI 图标 → WPF 图像
@@ -24758,10 +20555,8 @@ internal static class ShellIconProvider
         if(icon == null)
             return null;
 
-
         try
         {
-
 
             BitmapSource source =
                 Imaging.CreateBitmapSourceFromHIcon(
@@ -24769,13 +20564,10 @@ internal static class ShellIconProvider
                     Int32Rect.Empty,
                     BitmapSizeOptions.FromEmptyOptions());
 
-
             if(source.CanFreeze)
                 source.Freeze();
 
-
             return source;
-
 
         }
         catch(Exception ex)
@@ -24786,13 +20578,11 @@ internal static class ShellIconProvider
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
-
 
     // ==========================
     // 图像列表取图（按索引）
@@ -24808,7 +20598,6 @@ internal static class ShellIconProvider
         if(index < 0)
             return null;
 
-
         int[] sizes =
         {
 
@@ -24816,17 +20605,14 @@ internal static class ShellIconProvider
 
         };
 
-
         foreach(int size in sizes)
         {
 
             IntPtr hIcon =
                 IntPtr.Zero;
 
-
             try
             {
-
 
                 // 先按尺寸门槛筛掉明显不合格的
                 // 免得白跑一趟 COM 调用
@@ -24838,17 +20624,13 @@ internal static class ShellIconProvider
                             ? 48
                             : 32;
 
-
                 if(nominal < minSize)
                     continue;
-
 
                 Guid iid =
                     IID_IImageList;
 
-
                 IImageList? list;
-
 
                 if(SHGetImageList(
                     size,
@@ -24856,7 +20638,6 @@ internal static class ShellIconProvider
                     out list) != 0 ||
                    list == null)
                     continue;
-
 
                 if(list.GetIcon(
                     index,
@@ -24868,29 +20649,22 @@ internal static class ShellIconProvider
                     hIcon =
                         IntPtr.Zero;
 
-
                     continue;
 
                 }
 
-
                 ImageSource? source =
                     FromHIcon(hIcon);
 
-
                 DestroyIcon(hIcon);
-
 
                 hIcon =
                     IntPtr.Zero;
 
-
                 if(source == null)
                     continue;
 
-
                 return source;
-
 
             }
             catch(Exception ex)
@@ -24900,7 +20674,6 @@ internal static class ShellIconProvider
                     "图像列表取图失败: "
                     +
                     ex.Message);
-
 
             }
             finally
@@ -24917,11 +20690,9 @@ internal static class ShellIconProvider
 
         }
 
-
         return null;
 
     }
-
 
     // ==========================
     // 系统图标句柄 → WPF 图像
@@ -24935,10 +20706,8 @@ internal static class ShellIconProvider
         if(hIcon == IntPtr.Zero)
             return null;
 
-
         try
         {
-
 
             BitmapSource source =
                 Imaging.CreateBitmapSourceFromHIcon(
@@ -24946,13 +20715,10 @@ internal static class ShellIconProvider
                     Int32Rect.Empty,
                     BitmapSizeOptions.FromEmptyOptions());
 
-
             if(source.CanFreeze)
                 source.Freeze();
 
-
             return source;
-
 
         }
         catch(Exception ex)
@@ -24963,13 +20729,11 @@ internal static class ShellIconProvider
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
-
 
     // ==========================
     // IconPath 兜底文件（png / ico）
@@ -24984,10 +20748,8 @@ internal static class ShellIconProvider
         if(string.IsNullOrWhiteSpace(iconPath))
             return null;
 
-
         string key =
             iconPath.Trim();
-
 
         lock(fileCache)
         {
@@ -25003,15 +20765,12 @@ internal static class ShellIconProvider
 
         }
 
-
         ImageSource? source =
             LoadBitmapFile(key);
-
 
         if(!IsUsable(source))
             source =
                 null;
-
 
         lock(fileCache)
         {
@@ -25021,11 +20780,9 @@ internal static class ShellIconProvider
 
         }
 
-
         return source;
 
     }
-
 
     // 走流式读取：不占文件句柄，也不进 WPF 的图像缓存
     // 所以换图标之后不会被旧图粘住
@@ -25037,7 +20794,6 @@ internal static class ShellIconProvider
         try
         {
 
-
             string fullPath =
                 Path.IsPathRooted(iconPath)
                     ? iconPath
@@ -25045,14 +20801,11 @@ internal static class ShellIconProvider
                         AppDomain.CurrentDomain.BaseDirectory,
                         iconPath);
 
-
             if(!File.Exists(fullPath))
                 return null;
 
-
             BitmapImage bitmap =
                 new BitmapImage();
-
 
             using(FileStream stream =
                 new FileStream(
@@ -25064,29 +20817,22 @@ internal static class ShellIconProvider
 
                 bitmap.BeginInit();
 
-
                 bitmap.CacheOption =
                     BitmapCacheOption.OnLoad;
-
 
                 bitmap.CreateOptions =
                     BitmapCreateOptions.PreservePixelFormat;
 
-
                 bitmap.StreamSource =
                     stream;
-
 
                 bitmap.EndInit();
 
             }
 
-
             bitmap.Freeze();
 
-
             return bitmap;
-
 
         }
         catch(Exception ex)
@@ -25097,13 +20843,11 @@ internal static class ShellIconProvider
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
-
 
     // ==========================
     // 画布归一化
@@ -25121,22 +20865,17 @@ internal static class ShellIconProvider
         ImageSource? source)
     {
 
-
         BitmapSource? bitmap =
             source as BitmapSource;
-
 
         if(bitmap == null)
             return source;
 
-
         int width =
             bitmap.PixelWidth;
 
-
         int height =
             bitmap.PixelHeight;
-
 
         // 小画布不用管：本来就是内容自己的尺寸
 
@@ -25144,10 +20883,8 @@ internal static class ShellIconProvider
            height < ContentProbeLimit)
             return source;
 
-
         try
         {
-
 
             BitmapSource read =
                 bitmap.Format == PixelFormats.Bgra32
@@ -25160,82 +20897,64 @@ internal static class ShellIconProvider
                         null,
                         0);
 
-
             int stride =
                 width * 4;
 
-
             byte[] pixels =
                 new byte[stride * height];
-
 
             read.CopyPixels(
                 pixels,
                 stride,
                 0);
 
-
             int minX =
                 width;
-
 
             int minY =
                 height;
 
-
             int maxX =
                 -1;
 
-
             int maxY =
                 -1;
-
 
             for(int y = 0;
                 y < height;
                 y++)
             {
 
-
                 int row =
                     y * stride;
-
 
                 for(int x = 0;
                     x < width;
                     x++)
                 {
 
-
                     if(pixels[row + x * 4 + 3] < ContentAlpha)
                         continue;
-
 
                     if(x < minX)
                         minX =
                             x;
 
-
                     if(y < minY)
                         minY =
                             y;
-
 
                     if(x > maxX)
                         maxX =
                             x;
 
-
                     if(y > maxY)
                         maxY =
                             y;
 
-
                 }
 
-
             }
-
 
             // 全透明：不动，交给体检去否决
 
@@ -25243,14 +20962,11 @@ internal static class ShellIconProvider
                maxY < minY)
                 return source;
 
-
             int contentWidth =
                 maxX - minX + 1;
 
-
             int contentHeight =
                 maxY - minY + 1;
-
 
             // 内容已经占满画布：正常软件（微信 / VS Code / txt / 文件夹）走这里
 
@@ -25261,7 +20977,6 @@ internal static class ShellIconProvider
                    height * ContentFillPercent)
                 return source;
 
-
             CroppedBitmap cropped =
                 new CroppedBitmap(
                     bitmap,
@@ -25271,32 +20986,24 @@ internal static class ShellIconProvider
                         contentWidth,
                         contentHeight));
 
-
             cropped.Freeze();
 
-
             return cropped;
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "图标画布归一化失败: "
                 +
                 ex.Message);
 
-
             return source;
-
 
         }
 
-
     }
-
 
     // 图标实际像素边长（短边）
     // 测不出来返回 0
@@ -25308,30 +21015,24 @@ internal static class ShellIconProvider
         BitmapSource? bitmap =
             source as BitmapSource;
 
-
         if(bitmap == null)
             return 0;
-
 
         int width =
             bitmap.PixelWidth;
 
-
         int height =
             bitmap.PixelHeight;
-
 
         if(width <= 0 ||
            height <= 0)
             return 0;
-
 
         return Math.Min(
             width,
             height);
 
     }
-
 
     // ==========================
     // 体检
@@ -25351,7 +21052,6 @@ internal static class ShellIconProvider
 
     }
 
-
     internal static bool IsUsable(
         ImageSource? source,
         int minSize)
@@ -25360,25 +21060,20 @@ internal static class ShellIconProvider
         if(source == null)
             return false;
 
-
         BitmapSource? bitmap =
             source as BitmapSource;
-
 
         // 测不出像素尺寸的来源（比如矢量图）不拦
 
         if(bitmap == null)
             return true;
 
-
         if(PixelSize(bitmap) < minSize)
             return false;
-
 
         return !IsBlankOrBlack(bitmap);
 
     }
-
 
     // 全透明 / 不透明全黑 / 不透明全白 → 都算坏图
     // 透明底上有图案的（绝大多数图标）不会被误杀
@@ -25389,7 +21084,6 @@ internal static class ShellIconProvider
 
         try
         {
-
 
             // 统一成 Bgra32，省得按格式分支
 
@@ -25404,49 +21098,38 @@ internal static class ShellIconProvider
                         null,
                         0);
 
-
             int width =
                 read.PixelWidth;
 
-
             int height =
                 read.PixelHeight;
-
 
             if(width <= 0 ||
                height <= 0)
                 return true;
 
-
             int stride =
                 width * 4;
 
-
             byte[] pixels =
                 new byte[stride * height];
-
 
             read.CopyPixels(
                 pixels,
                 stride,
                 0);
 
-
             bool anyVisible =
                 false;
-
 
             bool allOpaque =
                 true;
 
-
             bool allBlack =
                 true;
 
-
             bool allWhite =
                 true;
-
 
             for(int i = 0; i < pixels.Length; i += 4)
             {
@@ -25456,55 +21139,43 @@ internal static class ShellIconProvider
                 byte b =
                     pixels[i];
 
-
                 byte g =
                     pixels[i + 1];
-
 
                 byte r =
                     pixels[i + 2];
 
-
                 byte a =
                     pixels[i + 3];
-
 
                 if(a != 0)
                     anyVisible = true;
 
-
                 if(a != 255)
                     allOpaque = false;
 
-
                 if(r > 8 || g > 8 || b > 8)
                     allBlack = false;
-
 
                 if(r < 247 || g < 247 || b < 247)
                     allWhite = false;
 
             }
 
-
             // 整张全透明
 
             if(!anyVisible)
                 return true;
-
 
             // 不透明且全黑 / 全白
 
             if(allOpaque && allBlack)
                 return true;
 
-
             if(allOpaque && allWhite)
                 return true;
 
-
             return false;
-
 
         }
         catch
@@ -25517,7 +21188,6 @@ internal static class ShellIconProvider
         }
 
     }
-
 
     // ==========================
     // 系统默认"普通程序"图标（最后一层兜底）
@@ -25533,10 +21203,8 @@ internal static class ShellIconProvider
         try
         {
 
-
             SHFILEINFO info =
                 new SHFILEINFO();
-
 
             IntPtr result =
                 SHGetFileInfo(
@@ -25548,7 +21216,6 @@ internal static class ShellIconProvider
                     SHGFI_SYSICONINDEX |
                     SHGFI_USEFILEATTRIBUTES);
 
-
             if(result != IntPtr.Zero)
             {
 
@@ -25556,7 +21223,6 @@ internal static class ShellIconProvider
                     IconFromImageList(
                         info.iIcon,
                         MinIconSize);
-
 
                 if(fromList != null)
                 {
@@ -25567,7 +21233,6 @@ internal static class ShellIconProvider
 
             }
 
-
             using(GdiIcon? icon =
                 IconExtractor.GetDefaultAppIcon())
             {
@@ -25575,7 +21240,6 @@ internal static class ShellIconProvider
                 return FromIcon(icon);
 
             }
-
 
         }
         catch(Exception ex)
@@ -25586,18 +21250,15 @@ internal static class ShellIconProvider
                 +
                 ex.Message);
 
-
             return null;
 
         }
 
     }
 
-
     private static ImageSource? Build(
         string path)
     {
-
 
         // 路径不存在就走兜底
         // 不去猜后缀，也不伪造图标
@@ -25606,20 +21267,16 @@ internal static class ShellIconProvider
            !Directory.Exists(path))
             return null;
 
-
         IntPtr hIcon =
             IntPtr.Zero;
 
-
         try
         {
-
 
             // 1) 问系统要这个路径的图标索引
 
             SHFILEINFO info =
                 new SHFILEINFO();
-
 
             IntPtr result =
                 SHGetFileInfo(
@@ -25635,10 +21292,8 @@ internal static class ShellIconProvider
 
                     SHGFI_SYSICONINDEX);
 
-
             if(result == IntPtr.Zero)
                 return null;
-
 
             // 2) 优先 256x256（SHIL_JUMBO），拿不到再降级
 
@@ -25653,17 +21308,13 @@ internal static class ShellIconProvider
 
             };
 
-
             foreach(int size in sizes)
             {
-
 
                 Guid iid =
                     IID_IImageList;
 
-
                 IImageList? list;
-
 
                 if(SHGetImageList(
                     size,
@@ -25672,7 +21323,6 @@ internal static class ShellIconProvider
                    list == null)
                     continue;
 
-
                 if(list.GetIcon(
                     info.iIcon,
                     ILD_TRANSPARENT,
@@ -25680,15 +21330,12 @@ internal static class ShellIconProvider
                    hIcon == IntPtr.Zero)
                 {
 
-
                     hIcon =
                         IntPtr.Zero;
-
 
                     continue;
 
                 }
-
 
                 // 3) HICON → WPF 图像
                 // 转完立刻把系统句柄还回去，不然会泄漏
@@ -25702,43 +21349,33 @@ internal static class ShellIconProvider
 
                         BitmapSizeOptions.FromEmptyOptions());
 
-
                 DestroyIcon(
                     hIcon);
-
 
                 hIcon =
                     IntPtr.Zero;
 
-
                 if(source == null)
                     continue;
 
-
                 source.Freeze();
-
 
                 return source;
 
-
             }
-
 
         }
         catch(Exception ex)
         {
-
 
             Debug.WriteLine(
                 "系统图标提取失败: "
                 +
                 ex.Message);
 
-
         }
         finally
         {
-
 
             if(hIcon != IntPtr.Zero)
             {
@@ -25748,21 +21385,13 @@ internal static class ShellIconProvider
 
             }
 
-
         }
-
 
         return null;
 
-
     }
 
-
 }
-
-
-
-
 
 // ==========================
 // Dock / 展板 共用的图标转换器
@@ -25780,7 +21409,6 @@ internal static class ShellIconProvider
 public sealed class ShellIconConverter : IMultiValueConverter
 {
 
-
     public object? Convert(
         object?[] values,
         Type targetType,
@@ -25788,35 +21416,27 @@ public sealed class ShellIconConverter : IMultiValueConverter
         CultureInfo culture)
     {
 
-
         // values 就是 MultiBinding 传进来的多路值
         // 已经是数组，不需要再 as object[]
-
 
         string? launchPath =
             null;
 
-
         object? fallback =
             null;
 
-
         if(values != null)
         {
-
 
             if(values.Length > 0)
                 launchPath =
                     values[0] as string;
 
-
             if(values.Length > 1)
                 fallback =
                     values[1];
 
-
         }
-
 
         // 1) 首选：让系统按路径给图标
         //    文件夹也会拿到文件夹图标
@@ -25825,10 +21445,8 @@ public sealed class ShellIconConverter : IMultiValueConverter
             ShellIconProvider.Get(
                 launchPath);
 
-
         if(icon != null)
             return icon;
-
 
         // 2) 系统给不出来：回退到原来的 IconPath（图片走图片，路径走路径）
         //    同样要体检：空白 / 小于 32 的不放行
@@ -25841,14 +21459,11 @@ public sealed class ShellIconConverter : IMultiValueConverter
 
         }
 
-
         string? iconPath =
             fallback as string;
 
-
         ImageSource? fromFile =
             ShellIconProvider.GetFromFile(iconPath);
-
 
         if(fromFile != null)
         {
@@ -25856,7 +21471,6 @@ public sealed class ShellIconConverter : IMultiValueConverter
             return fromFile;
 
         }
-
 
         // 3) 兜底兜到底：给"普通程序"默认图标
         //    宁可给一个通用图标，也不要在 Dock 上留白框
@@ -25866,14 +21480,9 @@ public sealed class ShellIconConverter : IMultiValueConverter
            string.IsNullOrWhiteSpace(iconPath))
             return null;
 
-
         return ShellIconProvider.GetDefaultAppIcon();
 
-
     }
-
-
-
 
     public object?[] ConvertBack(
         object? value,
@@ -25889,7 +21498,6 @@ public sealed class ShellIconConverter : IMultiValueConverter
         };
 
     }
-
 
 }
 

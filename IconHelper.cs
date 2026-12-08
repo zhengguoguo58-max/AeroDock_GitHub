@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-
 namespace GlassDock
 {
 
@@ -16,23 +15,17 @@ namespace GlassDock
     // 解决 Dock 图标放大后模糊的问题
     // ==============================
 
-
     public static class IconHelper
     {
-
 
         // 默认提取尺寸
 
         public const int DefaultSize =
             256;
 
-
-
-
         // ==============================
         // 判断已有图标是否过小
         // ==============================
-
 
         public static bool IsTooSmall(
             string path,
@@ -42,7 +35,6 @@ namespace GlassDock
             try
             {
 
-
                 if(string.IsNullOrWhiteSpace(path) ||
                    !File.Exists(path))
                 {
@@ -50,8 +42,6 @@ namespace GlassDock
                     return true;
 
                 }
-
-
 
                 using(Image image =
                     Image.FromFile(path))
@@ -62,7 +52,6 @@ namespace GlassDock
 
                 }
 
-
             }
             catch
             {
@@ -71,17 +60,12 @@ namespace GlassDock
 
             }
 
-
         }
-
-
-
 
         // ==============================
         // 提取高分辨率图标（默认256）
         // 返回PNG路径，失败返回空
         // ==============================
-
 
         public static string Extract(
             string path)
@@ -93,9 +77,6 @@ namespace GlassDock
 
         }
 
-
-
-
         public static string Extract(
             string path,
             int size)
@@ -104,18 +85,13 @@ namespace GlassDock
             try
             {
 
-
                 if(string.IsNullOrWhiteSpace(path))
                     return "";
-
-
 
                 string folder =
                     Path.Combine(
                         AppDomain.CurrentDomain.BaseDirectory,
                         "Icons");
-
-
 
                 if(!Directory.Exists(folder))
                 {
@@ -123,9 +99,6 @@ namespace GlassDock
                     Directory.CreateDirectory(folder);
 
                 }
-
-
-
 
                 // 确定性缓存文件名
                 // 同一来源永远对应同一文件，避免产生大量垃圾图标
@@ -141,9 +114,6 @@ namespace GlassDock
                         +
                         ".png");
 
-
-
-
                 // 命中缓存直接返回
 
                 if(File.Exists(output))
@@ -153,9 +123,6 @@ namespace GlassDock
 
                 }
 
-
-
-
                 using(Bitmap? bitmap =
                     GetShellItemImage(path, size))
                 {
@@ -163,19 +130,13 @@ namespace GlassDock
                     if(bitmap == null)
                         return "";
 
-
-
                     bitmap.Save(
                         output,
                         ImageFormat.Png);
 
                 }
 
-
-
-
                 return output;
-
 
             }
             catch
@@ -185,13 +146,11 @@ namespace GlassDock
 
             }
 
-
         }
 
         // ==============================
         // Win32 / COM 互操作
         // ==============================
-
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SIZE
@@ -202,9 +161,6 @@ namespace GlassDock
             public int cy;
 
         }
-
-
-
 
         [StructLayout(LayoutKind.Sequential)]
         private struct BITMAP
@@ -225,9 +181,6 @@ namespace GlassDock
             public IntPtr bmBits;
 
         }
-
-
-
 
         [StructLayout(LayoutKind.Sequential)]
         private struct BITMAPINFOHEADER
@@ -257,9 +210,6 @@ namespace GlassDock
 
         }
 
-
-
-
         [StructLayout(LayoutKind.Sequential)]
         private struct DIBSECTION
         {
@@ -280,9 +230,6 @@ namespace GlassDock
 
         }
 
-
-
-
         [ComImport]
         [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
         [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -297,30 +244,18 @@ namespace GlassDock
 
         }
 
-
-
-
         private static readonly Guid IID_IShellItemImageFactory =
             new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
-
-
-
 
         // 只返回图标，避免返回不透明的缩略图
 
         private const int SIIGBF_ICONONLY =
             0x4;
 
-
-
-
         // 允许返回大于请求尺寸的图标
 
         private const int SIIGBF_BIGGERSIZEOK =
             0x1;
-
-
-
 
         [DllImport(
             "shell32.dll",
@@ -332,46 +267,28 @@ namespace GlassDock
             ref Guid riid,
             [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
 
-
-
-
         [DllImport("gdi32.dll")]
         private static extern int GetObject(
             IntPtr h,
             int c,
             ref DIBSECTION pv);
 
-
-
-
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateCompatibleDC(
             IntPtr hdc);
-
-
-
 
         [DllImport("gdi32.dll")]
         private static extern IntPtr SelectObject(
             IntPtr hdc,
             IntPtr h);
 
-
-
-
         [DllImport("gdi32.dll")]
         private static extern bool DeleteDC(
             IntPtr hdc);
 
-
-
-
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(
             IntPtr hObject);
-
-
-
 
         [DllImport("gdi32.dll")]
         private static extern bool BitBlt(
@@ -385,16 +302,12 @@ namespace GlassDock
             int ySrc,
             int rop);
 
-
-
-
         private const int SRCCOPY =
             0x00CC0020;
 
         // ==============================
         // 通过 Shell 获取图标位图
         // ==============================
-
 
         private static Bitmap? GetShellItemImage(
             string path,
@@ -404,21 +317,14 @@ namespace GlassDock
             IShellItemImageFactory? factory =
                 null;
 
-
-
             IntPtr hBitmap =
                 IntPtr.Zero;
-
-
 
             try
             {
 
-
                 Guid iid =
                     IID_IShellItemImageFactory;
-
-
 
                 int hr =
                     SHCreateItemFromParsingName(
@@ -426,8 +332,6 @@ namespace GlassDock
                         IntPtr.Zero,
                         ref iid,
                         out factory);
-
-
 
                 if(hr != 0 ||
                    factory == null)
@@ -437,19 +341,12 @@ namespace GlassDock
 
                 }
 
-
-
-
                 SIZE sz =
                     new SIZE();
-
-
 
                 sz.cx = size;
 
                 sz.cy = size;
-
-
 
                 hr =
                     factory.GetImage(
@@ -457,8 +354,6 @@ namespace GlassDock
                         SIIGBF_ICONONLY |
                         SIIGBF_BIGGERSIZEOK,
                         out hBitmap);
-
-
 
                 if(hr != 0 ||
                    hBitmap == IntPtr.Zero)
@@ -468,11 +363,7 @@ namespace GlassDock
 
                 }
 
-
-
-
                 return FromHBitmap(hBitmap);
-
 
             }
             catch
@@ -491,8 +382,6 @@ namespace GlassDock
 
                 }
 
-
-
                 if(factory != null)
                 {
 
@@ -502,18 +391,13 @@ namespace GlassDock
 
             }
 
-
         }
-
-
-
 
         // ==============================
         // HBITMAP 转 Bitmap
         // Shell 返回的是32bpp DIB段
         // 直接复制原始位可完整保留Alpha通道
         // ==============================
-
 
         private static Bitmap? FromHBitmap(
             IntPtr hBitmap)
@@ -522,15 +406,11 @@ namespace GlassDock
             DIBSECTION ds =
                 new DIBSECTION();
 
-
-
             int got =
                 GetObject(
                     hBitmap,
                     Marshal.SizeOf(typeof(DIBSECTION)),
                     ref ds);
-
-
 
             if(got == 0)
             {
@@ -539,25 +419,16 @@ namespace GlassDock
 
             }
 
-
-
-
             int width =
                 ds.dsBm.bmWidth;
 
-
-
             int height =
                 ds.dsBm.bmHeight;
-
-
 
             // 负高度表示自上而下的位图
 
             bool topDown =
                 height < 0;
-
-
 
             if(topDown)
             {
@@ -566,8 +437,6 @@ namespace GlassDock
 
             }
 
-
-
             if(width <= 0 ||
                height <= 0)
             {
@@ -575,9 +444,6 @@ namespace GlassDock
                 return null;
 
             }
-
-
-
 
             // 真彩色DIB段：按原始位复制
 
@@ -594,8 +460,6 @@ namespace GlassDock
                         height,
                         topDown);
 
-
-
                 if(direct != null)
                 {
 
@@ -605,9 +469,6 @@ namespace GlassDock
 
             }
 
-
-
-
             // 其他情况走GDI拷贝（会丢失Alpha）
 
             return BlitBitmap(
@@ -615,16 +476,11 @@ namespace GlassDock
                 width,
                 height);
 
-
         }
-
-
-
 
         // ==============================
         // 复制DIB位数据（BGRA，非预乘）
         // ==============================
-
 
         private static Bitmap? CopyBits(
             IntPtr bits,
@@ -636,15 +492,11 @@ namespace GlassDock
             int stride =
                 width * 4;
 
-
-
             Bitmap result =
                 new Bitmap(
                     width,
                     height,
                     PixelFormat.Format32bppArgb);
-
-
 
             BitmapData data =
                 result.LockBits(
@@ -656,27 +508,19 @@ namespace GlassDock
                     ImageLockMode.WriteOnly,
                     PixelFormat.Format32bppArgb);
 
-
-
             try
             {
-
 
                 byte[] row =
                     new byte[stride];
 
-
-
                 for(int y = 0; y < height; y++)
                 {
-
 
                     int sourceY =
                         topDown
                             ? y
                             : height - 1 - y;
-
-
 
                     Marshal.Copy(
                         IntPtr.Add(
@@ -685,8 +529,6 @@ namespace GlassDock
                         row,
                         0,
                         stride);
-
-
 
                     Marshal.Copy(
                         row,
@@ -698,7 +540,6 @@ namespace GlassDock
 
                 }
 
-
             }
             finally
             {
@@ -707,21 +548,13 @@ namespace GlassDock
 
             }
 
-
-
-
             return result;
 
-
         }
-
-
-
 
         // ==============================
         // GDI 拷贝兜底
         // ==============================
-
 
         private static Bitmap? BlitBitmap(
             IntPtr hBitmap,
@@ -735,8 +568,6 @@ namespace GlassDock
                     height,
                     PixelFormat.Format32bppArgb);
 
-
-
             using(Graphics graphics =
                 Graphics.FromImage(result))
             {
@@ -744,17 +575,11 @@ namespace GlassDock
                 IntPtr hdcDest =
                     graphics.GetHdc();
 
-
-
                 IntPtr hdcSrc =
                     CreateCompatibleDC(hdcDest);
 
-
-
                 IntPtr old =
                     SelectObject(hdcSrc, hBitmap);
-
-
 
                 BitBlt(
                     hdcDest,
@@ -767,35 +592,21 @@ namespace GlassDock
                     0,
                     SRCCOPY);
 
-
-
                 SelectObject(hdcSrc, old);
 
-
-
                 DeleteDC(hdcSrc);
-
-
 
                 graphics.ReleaseHdc(hdcDest);
 
             }
 
-
-
-
             return result;
 
-
         }
-
-
-
 
         // ==============================
         // 由来源路径生成稳定缓存键
         // ==============================
-
 
         private static string GetKey(
             string path)
@@ -810,12 +621,8 @@ namespace GlassDock
                         Encoding.Unicode.GetBytes(
                             path.ToLowerInvariant()));
 
-
-
                 StringBuilder builder =
                     new StringBuilder();
-
-
 
                 foreach(byte b in hash)
                 {
@@ -825,12 +632,9 @@ namespace GlassDock
 
                 }
 
-
-
                 return builder.ToString();
 
             }
-
 
         }
 

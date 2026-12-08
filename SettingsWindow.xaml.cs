@@ -40,7 +40,6 @@ public partial class SettingsWindow : Window
 
     private readonly MainWindow dock;
 
-
     // 存档：与 MainWindow 完全同一个文件
 
     private static readonly string StorePath =
@@ -50,26 +49,22 @@ public partial class SettingsWindow : Window
             "GlassDock",
             "Settings.json");
 
-
     // 界面上的当前值
 
     private double opacityValue = 1.0;
 
     private double blurValue = 0.0;
 
-
     // 材质预设：0 = 经典亚克力，1 = 极简纯色，2 = 高光质感
     // 与 Dock 共用 Settings.json 里的 materialPreset 数值键
 
     private int materialPresetValue = 0;
-
 
     // 展板材质：与 Dock 完全独立
 
     private double launchBoardOpacityValue = 0.8;
 
     private double launchBoardBlurValue = 30.0;
-
 
     // ==========================
     // 展板自定义壁纸
@@ -88,11 +83,9 @@ public partial class SettingsWindow : Window
             "GlassDock",
             "LaunchBoardWallpaper.json");
 
-
     private string launchBoardWallpaperPath = "";
 
     private double launchBoardWallpaperOpacityValue = 0.8;
-
 
     // ==========================
     // 展板壁纸裁剪：缩放 + 平移
@@ -130,12 +123,10 @@ public partial class SettingsWindow : Window
 
     private const double WallpaperCropWheelStep = 1.1;
 
-
     // 预览矩形实际使用的画刷：
     // 通过 Viewbox 裁源图，而不是 RenderTransform 缩放已经裁过的位图
 
     private ImageBrush? launchBoardWallpaperPreviewBrush = null;
-
 
     // 拖动状态：按下时记住起点与当时的偏移
 
@@ -147,40 +138,39 @@ public partial class SettingsWindow : Window
 
     private double wallpaperPreviewDragStartOffsetY = 0.0;
 
-
     // 已加载到预览框的路径，避免每次回填都重新解码
 
     private string wallpaperPreviewLoadedPath = "";
-
 
     // 正在读盘 / 正在回填控件：这期间不许落盘
 
     private bool isLoading = false;
 
+    // 启动位置：距屏幕底边高度（px）与相对水平中心偏移（px）
+
+    private double startupBottomOffsetValue = 0.0;
+
+    private double startupOffsetXValue = 0.0;
 
     // 第一次读盘完成之前，任何变化都不落盘
     // （XAML 里给 Slider 设初值也会触发 ValueChanged）
 
     private bool isLoadedFromStore = false;
 
-
     // 代码回写开关 / 药丸时，别再绕回来触发一次
 
     private bool isSyncingToggles = false;
-
 
     // 程序正在退出（托盘「退出软件」走 Application.Current.Shutdown）
     // 这时窗口不能再拦着不关，否则隐藏动作会和退出流程打架
 
     private bool isAppShuttingDown = false;
 
-
     // 拖动滑块时不写盘，停手约 0.35 秒写一次
 
     private DispatcherTimer? saveTimer = null;
 
     private const double SaveDelay = 350;
-
 
     public SettingsWindow(
         MainWindow dockWindow)
@@ -190,7 +180,6 @@ public partial class SettingsWindow : Window
 
         dock = dockWindow;
 
-
         // 退出软件时不拦门：
         // MainWindow 的退出路径会先调 CloseForShutdown()，
         // 它把 isAppShuttingDown 置 true 再 Close()，
@@ -199,7 +188,6 @@ public partial class SettingsWindow : Window
         // 所以放行必须由退出路径显式触发，不能靠订阅
 
     }
-
 
     // ==========================
     // Window_Loaded：读 JSON → 回写到控件 → 应用给 Dock
@@ -214,7 +202,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 托盘每次打开都重新调一遍，界面上显示的一定是最新值
 
     public void ReloadFromStore()
@@ -224,7 +211,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void LoadFromStore()
     {
 
@@ -233,14 +219,12 @@ public partial class SettingsWindow : Window
 
         LoadWallpaperFromStore();
 
-
         // 默认值：先取 Dock 当前真正生效的状态
         // 存档里有就用存档里的（存档才是“重启不丢”的记忆）
 
         double opacity = opacityValue;
 
         double blur = blurValue;
-
 
         // 展板材质：与 Dock 完全独立
         // 默认 0.8 / 30；主窗口已从存档恢复过，这里先取它当前的值
@@ -263,7 +247,6 @@ public partial class SettingsWindow : Window
             dock != null &&
             dock.SettingsCenter_IsWallpaperTinted;
 
-
         // 材质预设：默认沿用 Dock 当前真正生效的那一档
         // 存档里有 materialPreset 就用存档（重启不丢）
 
@@ -272,13 +255,21 @@ public partial class SettingsWindow : Window
             ? dock.SettingsCenter_MaterialPreset
             : materialPresetValue;
 
-
         // 点击空白处关闭展板：默认开启
         // 存档里沿用现有的 0 / 1 写法，键缺失时保持原来的行为
 
         bool closeBoardOnOutsideClick =
             true;
 
+        double startupBottomOffset =
+            dock != null
+            ? dock.SettingsCenter_StartupBottomOffset
+            : 0.0;
+
+        double startupOffsetX =
+            dock != null
+            ? dock.SettingsCenter_StartupOffsetX
+            : 0.0;
 
         try
         {
@@ -317,6 +308,16 @@ public partial class SettingsWindow : Window
 
                         if(data.TryGetValue("closeBoardOnOutsideClick", out value))
                             closeBoardOnOutsideClick = value > 0.5;
+
+                        if(data.TryGetValue("startupBottomOffset", out value) &&
+                           !double.IsNaN(value) &&
+                           !double.IsInfinity(value))
+                            startupBottomOffset = Math.Max(0.0, value);
+
+                        if(data.TryGetValue("startupOffsetX", out value) &&
+                           !double.IsNaN(value) &&
+                           !double.IsInfinity(value))
+                            startupOffsetX = value;
 
                         // 展板材质：键名与用户配置保持一致
                         // 缺键时保持默认 0.8 / 30
@@ -359,7 +360,6 @@ public partial class SettingsWindow : Window
                 ex.Message);
 
         }
-
 
         // 1) 回写材质两个滑块（回写期间不落盘）
 
@@ -433,9 +433,28 @@ public partial class SettingsWindow : Window
             LaunchBoardOpacityText.Text =
                 launchBoardOpacity.ToString("0.00");
 
+            startupBottomOffsetValue =
+                Math.Max(0.0, startupBottomOffset);
+
+            startupOffsetXValue =
+                startupOffsetX;
+
+            if(StartupBottomOffsetSlider != null)
+            {
+
+                if(startupBottomOffsetValue > StartupBottomOffsetSlider.Maximum)
+                    StartupBottomOffsetSlider.Maximum =
+                        Math.Ceiling(startupBottomOffsetValue);
+
+                StartupBottomOffsetSlider.Value =
+                    startupBottomOffsetValue;
+
+            }
+
+            UpdateStartupPositionText();
+
             LaunchBoardBlurText.Text =
                 ((int)Math.Round(launchBoardBlur)).ToString();
-
 
             // 材质预设：回填下拉框
             // 此时 isLoading 还是 true，SelectionChanged 不会重复应用 / 写盘
@@ -460,22 +479,18 @@ public partial class SettingsWindow : Window
         isLoadedFromStore =
             true;
 
-
         // 2) 立刻应用给 Dock（走原来那套 ApplyDockSettings）
 
         ApplyToDock();
-
 
         // 2.5) 材质预设：与两个滑块互不覆盖，单独应用一次
         // 下拉框回填期间事件被 isLoading 挡掉了，所以这里必须显式应用
 
         ApplyMaterialPresetToDock();
 
-
         // 3) 展板材质也立刻应用（与 Dock 完全独立）
 
         ApplyLaunchBoardToDock();
-
 
         // 4) 四个开关 / 药丸跟着对齐
 
@@ -483,7 +498,6 @@ public partial class SettingsWindow : Window
             locked,
             tinted,
             closeBoardOnOutsideClick);
-
 
         // 5) 展板壁纸：路径 / 不透明度也立刻应用到主窗口
         // 没选壁纸时这里会保持壁纸层收起，不会影响原有材质
@@ -525,7 +539,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 材质预设：下拉框改变 / 启动读档后，转发给 MainWindow
     // 只改材质，不碰 opacity / blur 两个滑块的值
 
@@ -534,7 +547,6 @@ public partial class SettingsWindow : Window
 
         if(dock == null)
             return;
-
 
         try
         {
@@ -554,7 +566,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 材质预设下拉框：用户切换时立刻预览 + 自动保存
     // 启动回填 / 读盘期间由 isLoading 挡住，不会误触发
 
@@ -567,7 +578,6 @@ public partial class SettingsWindow : Window
            isLoading)
             return;
 
-
         int preset =
             0;
 
@@ -575,23 +585,18 @@ public partial class SettingsWindow : Window
             preset =
                 MaterialPresetCombo.SelectedIndex;
 
-
         if(preset < 0 ||
            preset > 2)
             preset = 0;
 
-
         materialPresetValue =
             preset;
 
-
         ApplyMaterialPresetToDock();
-
 
         ScheduleSave();
 
     }
-
 
     // 展板材质：只转发展板自己的两个值
     // 不碰 Dock 的 opacity / blur，两个滑块完全独立
@@ -601,7 +606,6 @@ public partial class SettingsWindow : Window
 
         if(dock == null)
             return;
-
 
         try
         {
@@ -622,7 +626,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     // 展板壁纸：只转发壁纸自己的路径 / 不透明度
     // 不碰 launchBoardOpacityValue / launchBoardBlurValue
@@ -646,7 +649,6 @@ public partial class SettingsWindow : Window
 
         }
 
-
         try
         {
 
@@ -654,7 +656,6 @@ public partial class SettingsWindow : Window
                 dock.SettingsCenter_ApplyLaunchBoardWallpaper(
                     launchBoardWallpaperPath,
                     launchBoardWallpaperOpacityValue);
-
 
             // 壁纸成功铺上之后，立刻把裁剪参数同步过去
             // 这样启动恢复 / 重新打开设置中心时，
@@ -664,7 +665,6 @@ public partial class SettingsWindow : Window
             {
                 SyncLaunchBoardWallpaperCropToDock();
             }
-
 
             return applied;
 
@@ -679,7 +679,6 @@ public partial class SettingsWindow : Window
                 "设置中心：应用展板壁纸失败: "
                 +
                 ex.Message);
-
 
             MessageBox.Show(
                 "应用展板壁纸失败。\n\n" +
@@ -701,7 +700,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 路径文本 + 清除按钮状态
     // 没选壁纸时显示“未选择壁纸”，清除按钮置灰
 
@@ -711,7 +709,6 @@ public partial class SettingsWindow : Window
         bool hasPath =
             !string.IsNullOrWhiteSpace(
                 launchBoardWallpaperPath);
-
 
         if(LaunchBoardWallpaperPathText != null)
         {
@@ -728,7 +725,6 @@ public partial class SettingsWindow : Window
 
         }
 
-
         if(LaunchBoardWallpaperClearButton != null)
         {
 
@@ -737,14 +733,12 @@ public partial class SettingsWindow : Window
 
         }
 
-
         // 路径变化后同步刷新 300x216.67 裁剪预览
         // 内部全程 try-catch，解码失败只显示提示文字
 
         UpdateLaunchBoardWallpaperPreview();
 
     }
-
 
     // ==========================
     // 展板壁纸：独立 JSON 读写
@@ -776,10 +770,8 @@ public partial class SettingsWindow : Window
         double referenceHeight =
             launchBoardWallpaperCropReferenceHeight;
 
-
         if(saveTimer != null)
             saveTimer.Stop();
-
 
         try
         {
@@ -818,7 +810,6 @@ public partial class SettingsWindow : Window
 
                         }
 
-
                         if(root.TryGetProperty(
                                "opacity",
                                out JsonElement opacityElement) &&
@@ -832,7 +823,6 @@ public partial class SettingsWindow : Window
                                 value;
 
                         }
-
 
                         // 裁剪参数：旧配置没有这些键时保持默认 1.0 / 0 / 0
 
@@ -881,7 +871,6 @@ public partial class SettingsWindow : Window
                 +
                 ex.Message);
 
-
             MessageBox.Show(
                 "读取展板壁纸配置失败。\n\n" +
                 "配置文件：" +
@@ -897,7 +886,6 @@ public partial class SettingsWindow : Window
                 MessageBoxImage.Warning);
 
         }
-
 
         // 回填控件期间不落盘、不实时应用
         // 真正的应用在 LoadFromStore 最后统一做
@@ -917,7 +905,6 @@ public partial class SettingsWindow : Window
                     0.0,
                     1.0,
                     0.8);
-
 
             // 裁剪参数：全部夹回安全区间
             // 参考尺寸为 0 时回退到预览框的 300 x 216.67，绝不拿 0 去做除数
@@ -957,7 +944,6 @@ public partial class SettingsWindow : Window
                     10000.0,
                     WallpaperCropReferenceHeight);
 
-
             // 旧版本参考框是 300x200（3:2），与展板 900x650 不同比例，
             // 拖到边上仍会差一截。这里统一换算到与展板同比例的新参考框；
             // 位移按旧参考尺寸等比缩放，用户原来的取景中心基本不变。
@@ -970,13 +956,11 @@ public partial class SettingsWindow : Window
                 WallpaperCropReferenceHeight /
                 launchBoardWallpaperCropReferenceHeight;
 
-
             launchBoardWallpaperCropReferenceWidth =
                 WallpaperCropReferenceWidth;
 
             launchBoardWallpaperCropReferenceHeight =
                 WallpaperCropReferenceHeight;
-
 
             if(LaunchBoardWallpaperOpacitySlider != null)
             {
@@ -1008,7 +992,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void SaveWallpaperSettings()
     {
 
@@ -1020,7 +1003,6 @@ public partial class SettingsWindow : Window
            !File.Exists(
                WallpaperStorePath))
             return;
-
 
         try
         {
@@ -1038,7 +1020,6 @@ public partial class SettingsWindow : Window
 
             }
 
-
             var data =
                 new
                 {
@@ -1048,7 +1029,6 @@ public partial class SettingsWindow : Window
 
                     opacity =
                         launchBoardWallpaperOpacityValue,
-
 
                     // 裁剪参数：缩放 + 平移 + 预览框参考尺寸
                     // 旧版本读到多余键会忽略，向后兼容
@@ -1070,7 +1050,6 @@ public partial class SettingsWindow : Window
 
                 };
 
-
             string json =
                 JsonSerializer.Serialize(
                     data,
@@ -1085,7 +1064,6 @@ public partial class SettingsWindow : Window
 
                     });
 
-
             File.WriteAllText(
                 WallpaperStorePath,
                 json);
@@ -1098,7 +1076,6 @@ public partial class SettingsWindow : Window
                 "设置中心：保存 LaunchBoardWallpaper.json 失败: "
                 +
                 ex.Message);
-
 
             MessageBox.Show(
                 "保存展板壁纸配置失败，下次启动可能恢复不了这张壁纸。\n\n" +
@@ -1117,7 +1094,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     // ==========================
     // 展板壁纸：选择 / 清除 / 不透明度
@@ -1145,7 +1121,6 @@ public partial class SettingsWindow : Window
 
             };
 
-
         bool? dialogResult;
 
         try
@@ -1163,7 +1138,6 @@ public partial class SettingsWindow : Window
                 "设置中心：打开壁纸选择框失败: " +
                 ex.Message);
 
-
             MessageBox.Show(
                 "打开图片选择框失败。\n\n" +
                 "错误类型：" +
@@ -1179,14 +1153,11 @@ public partial class SettingsWindow : Window
 
         }
 
-
         if(dialogResult != true)
             return;
 
-
         string previousPath =
             launchBoardWallpaperPath;
-
 
         double previousScale =
             launchBoardWallpaperScaleValue;
@@ -1197,13 +1168,11 @@ public partial class SettingsWindow : Window
         double previousOffsetY =
             launchBoardWallpaperOffsetYValue;
 
-
         launchBoardWallpaperPath =
             dialog.FileName;
 
         wallpaperPreviewLoadedPath =
             "";
-
 
         // 换了新图就从 1.0 居中重新开始裁
         // 选的是同一张图则保留当前裁剪位置
@@ -1218,13 +1187,11 @@ public partial class SettingsWindow : Window
 
         }
 
-
         // 立即应用（MainWindow 内部解码不锁文件）
         // 解码失败就恢复上一张，不把坏路径写进配置
 
         bool applied =
             ApplyLaunchBoardWallpaperToDock();
-
 
         if(!applied)
         {
@@ -1241,7 +1208,6 @@ public partial class SettingsWindow : Window
             launchBoardWallpaperOffsetYValue =
                 previousOffsetY;
 
-
             // 失败时 MainWindow 已经清掉了壁纸层
             // 这里把上一张重新铺回去
             // dock 为空时不要再调用，避免重复弹同一个提示框
@@ -1252,7 +1218,6 @@ public partial class SettingsWindow : Window
                 ApplyLaunchBoardWallpaperToDock();
 
             }
-
 
             UpdateLaunchBoardWallpaperUi();
 
@@ -1268,13 +1233,11 @@ public partial class SettingsWindow : Window
 
         }
 
-
         UpdateLaunchBoardWallpaperUi();
 
         SaveWallpaperSettings();
 
     }
-
 
     private void LaunchBoardWallpaperClearButton_Click(
         object sender,
@@ -1283,7 +1246,6 @@ public partial class SettingsWindow : Window
 
         string previousPath =
             launchBoardWallpaperPath;
-
 
         double previousScale =
             launchBoardWallpaperScaleValue;
@@ -1294,18 +1256,14 @@ public partial class SettingsWindow : Window
         double previousOffsetY =
             launchBoardWallpaperOffsetYValue;
 
-
         launchBoardWallpaperPath = "";
-
 
         // 清图后裁剪参数也归零，下次换图从居中开始
 
         ResetWallpaperCropValues();
 
-
         bool cleared =
             false;
-
 
         try
         {
@@ -1337,7 +1295,6 @@ public partial class SettingsWindow : Window
                 "设置中心：清除展板壁纸失败: " +
                 ex.Message);
 
-
             MessageBox.Show(
                 "清除展板壁纸失败。\n\n" +
                 "错误类型：" +
@@ -1350,7 +1307,6 @@ public partial class SettingsWindow : Window
                 MessageBoxImage.Warning);
 
         }
-
 
         if(!cleared)
         {
@@ -1370,7 +1326,6 @@ public partial class SettingsWindow : Window
             launchBoardWallpaperOffsetYValue =
                 previousOffsetY;
 
-
             if(dock != null &&
                !string.IsNullOrWhiteSpace(previousPath))
             {
@@ -1379,20 +1334,17 @@ public partial class SettingsWindow : Window
 
             }
 
-
             UpdateLaunchBoardWallpaperUi();
 
             return;
 
         }
 
-
         UpdateLaunchBoardWallpaperUi();
 
         SaveWallpaperSettings();
 
     }
-
 
     private void LaunchBoardWallpaperOpacitySlider_ValueChanged(
         object sender,
@@ -1402,7 +1354,6 @@ public partial class SettingsWindow : Window
         launchBoardWallpaperOpacityValue =
             e.NewValue;
 
-
         if(LaunchBoardWallpaperOpacityText != null)
         {
 
@@ -1410,7 +1361,6 @@ public partial class SettingsWindow : Window
                 e.NewValue.ToString("0.00");
 
         }
-
 
         // 读盘回填期间只更新文字，不发应用命令
 
@@ -1423,11 +1373,9 @@ public partial class SettingsWindow : Window
 
         }
 
-
         ScheduleSave();
 
     }
-
 
     // ==========================
     // 展板壁纸裁剪：预览 / 实时同步 / 持久化
@@ -1475,7 +1423,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 把路径对应的图片加载到 300x216.67 预览框
     // 解码失败只显示提示文字，不弹窗、不崩
     private void UpdateLaunchBoardWallpaperPreview()
@@ -1487,14 +1434,12 @@ public partial class SettingsWindow : Window
             if(LaunchBoardWallpaperPreviewSurface == null)
                 return;
 
-
             string path =
                 (launchBoardWallpaperPath ?? "").Trim();
 
             bool hasFile =
                 path.Length > 0 &&
                 File.Exists(path);
-
 
             if(!hasFile)
             {
@@ -1516,7 +1461,6 @@ public partial class SettingsWindow : Window
                 return;
 
             }
-
 
             if(!string.Equals(
                    wallpaperPreviewLoadedPath,
@@ -1560,7 +1504,6 @@ public partial class SettingsWindow : Window
                     }
 
                     image.Freeze();
-
 
                     SetWallpaperPreviewImage(image);
 
@@ -1608,7 +1551,6 @@ public partial class SettingsWindow : Window
 
             }
 
-
             ApplyLaunchBoardWallpaperPreviewTransform();
 
         }
@@ -1623,13 +1565,11 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void SetWallpaperPreviewImage(BitmapSource image)
     {
 
         if(LaunchBoardWallpaperPreviewSurface == null)
             return;
-
 
         if(launchBoardWallpaperPreviewBrush == null ||
            launchBoardWallpaperPreviewBrush.IsFrozen)
@@ -1652,7 +1592,6 @@ public partial class SettingsWindow : Window
 
         }
 
-
         launchBoardWallpaperPreviewBrush.ImageSource =
             image;
 
@@ -1661,19 +1600,16 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void ClearWallpaperPreviewImage()
     {
 
         if(launchBoardWallpaperPreviewBrush != null)
             launchBoardWallpaperPreviewBrush.ImageSource = null;
 
-
         if(LaunchBoardWallpaperPreviewSurface != null)
             LaunchBoardWallpaperPreviewSurface.Fill = null;
 
     }
-
 
     // 预览框的参考尺寸（300 x 216.67，与展板 900:650 同比例），
     // 无效时回退到固定值，避免除零
@@ -1686,12 +1622,10 @@ public partial class SettingsWindow : Window
 
         height = launchBoardWallpaperCropReferenceHeight;
 
-
         if(!(width > 0) ||
            double.IsNaN(width) ||
            double.IsInfinity(width))
             width = WallpaperCropReferenceWidth;
-
 
         if(!(height > 0) ||
            double.IsNaN(height) ||
@@ -1699,7 +1633,6 @@ public partial class SettingsWindow : Window
             height = WallpaperCropReferenceHeight;
 
     }
-
 
     // 源图宽高比；没有图时用参考比例（此时任何平移边界都是 0）
     private double GetWallpaperCropSourceAspect(
@@ -1718,11 +1651,9 @@ public partial class SettingsWindow : Window
 
         }
 
-
         return fallbackAspect;
 
     }
-
 
     private void SetWallpaperPreviewEmptyText(
         bool visible,
@@ -1734,7 +1665,6 @@ public partial class SettingsWindow : Window
 
             if(LaunchBoardWallpaperPreviewEmptyText == null)
                 return;
-
 
             LaunchBoardWallpaperPreviewEmptyText.Text =
                 text ?? "";
@@ -1755,7 +1685,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     private void SetWallpaperPreviewHintVisible(
         bool visible)
@@ -1786,7 +1715,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 用 ImageBrush.Viewbox 框出源图里要显示的区域。
     // Viewbox 是源图的归一化矩形：UniformToFill 原本裁掉的
     // 左右 / 上下部分也能通过移动这个矩形重新取回来。
@@ -1802,10 +1730,8 @@ public partial class SettingsWindow : Window
 
             ClampWallpaperCropOffsets();
 
-
             if(LaunchBoardWallpaperPreviewSurface == null)
                 return;
-
 
             ImageBrush? brush =
                 launchBoardWallpaperPreviewBrush;
@@ -1814,7 +1740,6 @@ public partial class SettingsWindow : Window
                 brush != null
                 ? brush.ImageSource as BitmapSource
                 : null;
-
 
             if(brush == null ||
                source == null ||
@@ -1829,10 +1754,8 @@ public partial class SettingsWindow : Window
 
             }
 
-
             if(LaunchBoardWallpaperPreviewSurface.Fill != brush)
                 LaunchBoardWallpaperPreviewSurface.Fill = brush;
-
 
             double referenceWidth;
             double referenceHeight;
@@ -1840,7 +1763,6 @@ public partial class SettingsWindow : Window
             GetWallpaperCropReferenceSize(
                 out referenceWidth,
                 out referenceHeight);
-
 
             double referenceAspect =
                 referenceWidth /
@@ -1850,7 +1772,6 @@ public partial class SettingsWindow : Window
                 source.PixelWidth /
                 (double)source.PixelHeight;
 
-
             // 1.0 缩放时，源图铺满参考框后可见的归一化区域。
             // 例如 3:1 的宽图只会显示中间 1/2 宽，baseWidth = 0.5
             double baseWidth =
@@ -1859,7 +1780,6 @@ public partial class SettingsWindow : Window
             double baseHeight =
                 Math.Min(1.0, sourceAspect / referenceAspect);
 
-
             double scale =
                 ClampSetting(
                     launchBoardWallpaperScaleValue,
@@ -1867,13 +1787,11 @@ public partial class SettingsWindow : Window
                     WallpaperCropScaleMax,
                     1.0);
 
-
             double windowWidth =
                 baseWidth / scale;
 
             double windowHeight =
                 baseHeight / scale;
-
 
             // 正 offset 表示图片向右 / 向下移动，
             // 也就是取景框在源图里向左 / 向上移动
@@ -1886,7 +1804,6 @@ public partial class SettingsWindow : Window
                 0.5 -
                 (launchBoardWallpaperOffsetYValue / referenceHeight) *
                 baseHeight / scale;
-
 
             centerX =
                 ClampSetting(
@@ -1901,7 +1818,6 @@ public partial class SettingsWindow : Window
                     windowHeight / 2.0,
                     1.0 - windowHeight / 2.0,
                     0.5);
-
 
             brush.Stretch = Stretch.UniformToFill;
 
@@ -1931,7 +1847,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 把当前裁剪参数交给主窗口，让展板实时跟着变
     private void SyncLaunchBoardWallpaperCropToDock()
     {
@@ -1945,7 +1860,6 @@ public partial class SettingsWindow : Window
             if(string.IsNullOrWhiteSpace(
                    launchBoardWallpaperPath))
                 return;
-
 
             dock.SettingsCenter_ApplyLaunchBoardWallpaperCrop(
                 launchBoardWallpaperScaleValue,
@@ -1966,7 +1880,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 拖动 / 缩放后的统一收尾：预览 + 主界面 + 落盘
     private void CommitWallpaperCropChange()
     {
@@ -1978,7 +1891,6 @@ public partial class SettingsWindow : Window
         ScheduleSave();
 
     }
-
 
     // 换图 / 清图时回到 1.0 居中
     private void ResetWallpaperCropValues()
@@ -1994,7 +1906,6 @@ public partial class SettingsWindow : Window
             0.0;
 
     }
-
 
     // 平移边界：缩放 >= 1 时把图片限制在预览框内，
     // 保证四周不会拖出空白；缩放 < 1 时强制居中
@@ -2014,7 +1925,6 @@ public partial class SettingsWindow : Window
                 out width,
                 out height);
 
-
             double scale =
                 ClampSetting(
                     launchBoardWallpaperScaleValue,
@@ -2024,7 +1934,6 @@ public partial class SettingsWindow : Window
 
             launchBoardWallpaperScaleValue = scale;
 
-
             double referenceAspect =
                 width /
                 height;
@@ -2032,7 +1941,6 @@ public partial class SettingsWindow : Window
             double sourceAspect =
                 GetWallpaperCropSourceAspect(
                     referenceAspect);
-
 
             // 1.0 缩放时整张图铺满参考框后的实际显示尺寸：
             // 3:1 宽图铺进 1.5:1 框后，显示宽 = 参考高 * 3，
@@ -2047,7 +1955,6 @@ public partial class SettingsWindow : Window
                     height,
                     width / sourceAspect);
 
-
             double maxOffsetX =
                 Math.Max(
                     0.0,
@@ -2059,7 +1966,6 @@ public partial class SettingsWindow : Window
                     0.0,
                     (displayedHeight * scale - height) /
                     2.0);
-
 
             launchBoardWallpaperOffsetXValue =
                 ClampSetting(
@@ -2087,7 +1993,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void LaunchBoardWallpaperPreview_MouseLeftButtonDown(
         object sender,
         MouseButtonEventArgs e)
@@ -2104,10 +2009,8 @@ public partial class SettingsWindow : Window
                launchBoardWallpaperPreviewBrush.ImageSource == null)
                 return;
 
-
             isWallpaperPreviewDragging =
                 true;
-
 
             wallpaperPreviewDragStartPoint =
                 e.GetPosition(
@@ -2119,12 +2022,10 @@ public partial class SettingsWindow : Window
             wallpaperPreviewDragStartOffsetY =
                 launchBoardWallpaperOffsetYValue;
 
-
             LaunchBoardWallpaperPreviewHost.CaptureMouse();
 
             LaunchBoardWallpaperPreviewHost.Cursor =
                 Cursors.SizeAll;
-
 
             e.Handled = true;
 
@@ -2140,7 +2041,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void LaunchBoardWallpaperPreview_MouseMove(
         object sender,
         MouseEventArgs e)
@@ -2151,7 +2051,6 @@ public partial class SettingsWindow : Window
 
             if(!isWallpaperPreviewDragging)
                 return;
-
 
             // 鼠标在预览框外松开时不会收到 MouseUp，
             // 这里补一次收尾，避免一直粘着鼠标
@@ -2165,15 +2064,12 @@ public partial class SettingsWindow : Window
 
             }
 
-
             if(LaunchBoardWallpaperPreviewHost == null)
                 return;
-
 
             Point current =
                 e.GetPosition(
                     LaunchBoardWallpaperPreviewHost);
-
 
             launchBoardWallpaperOffsetXValue =
                 wallpaperPreviewDragStartOffsetX +
@@ -2185,11 +2081,9 @@ public partial class SettingsWindow : Window
                 (current.Y -
                  wallpaperPreviewDragStartPoint.Y);
 
-
             ClampWallpaperCropOffsets();
 
             CommitWallpaperCropChange();
-
 
             e.Handled = true;
 
@@ -2205,7 +2099,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void LaunchBoardWallpaperPreview_MouseLeftButtonUp(
         object sender,
         MouseButtonEventArgs e)
@@ -2216,7 +2109,6 @@ public partial class SettingsWindow : Window
         e.Handled = true;
 
     }
-
 
     private void LaunchBoardWallpaperPreview_LostMouseCapture(
         object sender,
@@ -2237,17 +2129,14 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void EndWallpaperPreviewDrag()
     {
 
         if(!isWallpaperPreviewDragging)
             return;
 
-
         isWallpaperPreviewDragging =
             false;
-
 
         try
         {
@@ -2272,11 +2161,9 @@ public partial class SettingsWindow : Window
 
         }
 
-
         ScheduleSave();
 
     }
-
 
     private void LaunchBoardWallpaperPreview_MouseWheel(
         object sender,
@@ -2294,12 +2181,10 @@ public partial class SettingsWindow : Window
                launchBoardWallpaperPreviewBrush.ImageSource == null)
                 return;
 
-
             double factor =
                 e.Delta > 0
                 ? WallpaperCropWheelStep
                 : 1.0 / WallpaperCropWheelStep;
-
 
             double newScale =
                 ClampSetting(
@@ -2308,7 +2193,6 @@ public partial class SettingsWindow : Window
                     WallpaperCropScaleMax,
                     launchBoardWallpaperScaleValue);
 
-
             // 碰到 1.0 / 5.0 边界时实际倍数会被夹住，
             // 后面的位移补偿必须用真实倍数
 
@@ -2316,13 +2200,11 @@ public partial class SettingsWindow : Window
                 newScale /
                 launchBoardWallpaperScaleValue;
 
-
             double width =
                 LaunchBoardWallpaperPreviewHost.ActualWidth;
 
             double height =
                 LaunchBoardWallpaperPreviewHost.ActualHeight;
-
 
             if(!(width > 0))
                 width =
@@ -2331,7 +2213,6 @@ public partial class SettingsWindow : Window
             if(!(height > 0))
                 height =
                     launchBoardWallpaperCropReferenceHeight;
-
 
             // 以鼠标位置为中心缩放：
             // p 是鼠标相对预览框中心的向量，
@@ -2347,7 +2228,6 @@ public partial class SettingsWindow : Window
             double pointerY =
                 pointer.Y - height / 2.0;
 
-
             launchBoardWallpaperScaleValue =
                 newScale;
 
@@ -2361,11 +2241,9 @@ public partial class SettingsWindow : Window
                 appliedFactor *
                 launchBoardWallpaperOffsetYValue;
 
-
             ClampWallpaperCropOffsets();
 
             CommitWallpaperCropChange();
-
 
             e.Handled = true;
 
@@ -2380,7 +2258,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     // ==========================
     // 四个开关 + 药丸：界面与真实状态对齐
@@ -2439,7 +2316,6 @@ public partial class SettingsWindow : Window
 
         }
 
-
         // 让 Dock 跟上存档里的两个开关
         // （锁定：绝对值直接设；取色：只有不一致时才动，它是个开关）
 
@@ -2471,7 +2347,6 @@ public partial class SettingsWindow : Window
 
             }
 
-
             // 以 Dock 的真实状态回写按钮视觉
 
             UpdateTintButtonVisual(
@@ -2485,6 +2360,151 @@ public partial class SettingsWindow : Window
     // 滑块：透明度 / 模糊度
     // 实时生效 + 攒 350ms 落盘（与 Dock 面板同一套节奏）
     // ==========================
+
+    private void UpdateStartupPositionText()
+    {
+
+        if(StartupPositionText == null)
+            return;
+
+        int bottomPx =
+            (int)Math.Round(startupBottomOffsetValue);
+
+        int offsetXPx =
+            (int)Math.Round(startupOffsetXValue);
+
+        string horizontalText =
+            offsetXPx == 0
+            ? "居中"
+            : (offsetXPx > 0
+                ? "偏右 " + offsetXPx + " px"
+                : "偏左 " + Math.Abs(offsetXPx) + " px");
+
+        StartupPositionText.Text =
+            "距底 " + bottomPx + " px · " + horizontalText;
+
+    }
+
+    private void StartupBottomOffsetSlider_ValueChanged(
+        object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+
+        if(isLoading)
+            return;
+
+        startupBottomOffsetValue =
+            Math.Round(Math.Max(0.0, e.NewValue));
+
+        UpdateStartupPositionText();
+
+        if(dock != null)
+        {
+
+            dock.SettingsCenter_ApplyStartupPosition(
+                startupBottomOffsetValue,
+                startupOffsetXValue);
+
+        }
+
+        ScheduleSave();
+
+    }
+
+    private void CaptureDockPositionButton_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+
+        if(dock == null)
+            return;
+
+        dock.SettingsCenter_CaptureCurrentPosition(
+            out double capturedBottom,
+            out double capturedOffsetX);
+
+        startupBottomOffsetValue =
+            Math.Max(0.0, capturedBottom);
+
+        startupOffsetXValue =
+            capturedOffsetX;
+
+        isLoading = true;
+
+        try
+        {
+
+            if(StartupBottomOffsetSlider != null)
+            {
+
+                if(startupBottomOffsetValue > StartupBottomOffsetSlider.Maximum)
+                    StartupBottomOffsetSlider.Maximum =
+                        Math.Ceiling(startupBottomOffsetValue);
+
+                StartupBottomOffsetSlider.Value =
+                    startupBottomOffsetValue;
+
+            }
+
+        }
+        finally
+        {
+
+            isLoading = false;
+
+        }
+
+        UpdateStartupPositionText();
+
+        SaveToStore();
+
+    }
+
+    private void ResetDockPositionButton_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+
+        startupBottomOffsetValue = 0.0;
+
+        startupOffsetXValue = 0.0;
+
+        isLoading = true;
+
+        try
+        {
+
+            if(StartupBottomOffsetSlider != null)
+            {
+
+                StartupBottomOffsetSlider.Maximum = 300.0;
+
+                StartupBottomOffsetSlider.Value = 0.0;
+
+            }
+
+        }
+        finally
+        {
+
+            isLoading = false;
+
+        }
+
+        UpdateStartupPositionText();
+
+        if(dock != null)
+        {
+
+            dock.SettingsCenter_ApplyStartupPosition(
+                0.0,
+                0.0);
+
+        }
+
+        SaveToStore();
+
+    }
 
     private void OpacitySlider_ValueChanged(
         object sender,
@@ -2504,7 +2524,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void BlurSlider_ValueChanged(
         object sender,
         RoutedPropertyChangedEventArgs<double> e)
@@ -2522,7 +2541,6 @@ public partial class SettingsWindow : Window
         ScheduleSave();
 
     }
-
 
     // ==========================
     // 展板材质滑块：透明度 / 模糊度
@@ -2547,7 +2565,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void LaunchBoardBlurSlider_ValueChanged(
         object sender,
         RoutedPropertyChangedEventArgs<double> e)
@@ -2565,7 +2582,6 @@ public partial class SettingsWindow : Window
         ScheduleSave();
 
     }
-
 
     // ==========================
     // 锁定位置（开关）
@@ -2589,7 +2605,6 @@ public partial class SettingsWindow : Window
         ScheduleSave();
 
     }
-
 
     // ==========================
     // 点击空白处关闭展板（开关）
@@ -2625,7 +2640,6 @@ public partial class SettingsWindow : Window
         SaveWallpaperSettings();
 
     }
-
 
     // ==========================
     // 开机自启动（写注册表，写完按真实状态回写开关）
@@ -2670,7 +2684,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // ==========================
     // 桌面图标处理模式：两点药丸
     // ==========================
@@ -2688,7 +2701,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void IconModeStore_Checked(
         object sender,
         RoutedEventArgs e)
@@ -2701,7 +2713,6 @@ public partial class SettingsWindow : Window
             dock.SettingsCenter_SetIconModeMoveToStore();
 
     }
-
 
     // ==========================
     // 壁纸取色：屏幕截取方案
@@ -2719,7 +2730,6 @@ public partial class SettingsWindow : Window
         Debug.WriteLine(
             "设置中心：壁纸取色按钮已触发 Click");
 
-
         if(dock == null)
         {
 
@@ -2732,10 +2742,8 @@ public partial class SettingsWindow : Window
 
         }
 
-
         bool wasTinted =
             dock.SettingsCenter_IsWallpaperTinted;
-
 
         try
         {
@@ -2761,15 +2769,12 @@ public partial class SettingsWindow : Window
                 Color screenColor =
                     CaptureScreenTintColor();
 
-
                 bool applied =
                     ApplyTintColorToDock(
                         screenColor);
 
-
                 UpdateTintButtonVisual(
                     applied || dock.SettingsCenter_IsWallpaperTinted);
-
 
                 Debug.WriteLine(
                     "设置中心：屏幕取色 RGB("
@@ -2795,11 +2800,9 @@ public partial class SettingsWindow : Window
 
         }
 
-
         ScheduleSave();
 
     }
-
 
     // 截屏取色入口：任何异常都退回 RGB(30,30,30)
 
@@ -2812,7 +2815,6 @@ public partial class SettingsWindow : Window
             WallpaperAnalyzer analyzer =
                 new WallpaperAnalyzer();
 
-
             return analyzer.GetAverageScreenColor();
 
         }
@@ -2823,7 +2825,6 @@ public partial class SettingsWindow : Window
                 "设置中心：屏幕取色异常，使用兜底色 RGB(30,30,30): "
                 + ex.Message);
 
-
             return Color.FromRgb(
                 30,
                 30,
@@ -2833,7 +2834,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 把屏幕主色应用到 Dock 的色调层
 
     private bool ApplyTintColorToDock(
@@ -2842,7 +2842,6 @@ public partial class SettingsWindow : Window
 
         if(dock == null)
             return false;
-
 
         try
         {
@@ -2854,17 +2853,14 @@ public partial class SettingsWindow : Window
             if(!dock.SettingsCenter_IsWallpaperTinted)
                 dock.SettingsCenter_ToggleWallpaperTint();
 
-
             // 旧路径连纯色桌面都读不到时，状态仍是 false。
             // 用同程序集字段兜底打开，保证屏幕取色一定能显示。
 
             if(!dock.SettingsCenter_IsWallpaperTinted)
                 SetDockTintStateFallback(true);
 
-
             bool tintedNow =
                 dock.SettingsCenter_IsWallpaperTinted;
-
 
             // 旧路径失败时 MainWindow 会把文字写成“取色失败”，
             // 这里取色已经成功，把 Dock 面板文字同步回来
@@ -2878,19 +2874,16 @@ public partial class SettingsWindow : Window
 
             }
 
-
             // 覆盖为屏幕主色
 
             if(dock.DockGlassTintBrush != null)
                 dock.DockGlassTintBrush.Color = tintColor;
-
 
             // 按当前透明度 / 模糊度重刷材质，让色调层真正亮起来
 
             dock.SettingsCenter_ApplyMaterial(
                 opacityValue,
                 blurValue);
-
 
             // 连状态兜底都失败：直接给色调层一个可见透明度
 
@@ -2907,7 +2900,6 @@ public partial class SettingsWindow : Window
 
             }
 
-
             return tintedNow ||
                    (dock.DockGlassTint != null &&
                     dock.DockGlassTint.Opacity > 0);
@@ -2920,13 +2912,11 @@ public partial class SettingsWindow : Window
                 "设置中心：应用屏幕取色失败: "
                 + ex);
 
-
             return false;
 
         }
 
     }
-
 
     // 关闭 Dock 的壁纸取色
 
@@ -2936,26 +2926,22 @@ public partial class SettingsWindow : Window
         if(dock == null)
             return;
 
-
         try
         {
 
             if(dock.SettingsCenter_IsWallpaperTinted)
                 dock.SettingsCenter_ToggleWallpaperTint();
 
-
             if(dock.SettingsCenter_IsWallpaperTinted)
             {
 
                 SetDockTintStateFallback(false);
-
 
                 dock.SettingsCenter_ApplyMaterial(
                     opacityValue,
                     blurValue);
 
             }
-
 
             if(dock.DockGlassTint != null)
                 dock.DockGlassTint.Opacity = 0;
@@ -2972,7 +2958,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // MainWindow 没有公开“设置取色状态”的接口。
     // 这里只在公开开关的旧路径失败时兜底，不修改 MainWindow 的代码。
 
@@ -2983,7 +2968,6 @@ public partial class SettingsWindow : Window
         if(dock == null)
             return;
 
-
         try
         {
 
@@ -2992,7 +2976,6 @@ public partial class SettingsWindow : Window
                     "isDockTinted",
                     BindingFlags.Instance |
                     BindingFlags.NonPublic);
-
 
             if(field == null ||
                field.FieldType != typeof(bool))
@@ -3004,7 +2987,6 @@ public partial class SettingsWindow : Window
                 return;
 
             }
-
 
             field.SetValue(
                 dock,
@@ -3022,7 +3004,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 按钮视觉状态：文字 + 背景 / 描边高亮
     // 让点击一定有肉眼可见的反馈
 
@@ -3039,7 +3020,6 @@ public partial class SettingsWindow : Window
                 : "壁纸取色";
 
         }
-
 
         if(TintButton != null)
         {
@@ -3060,9 +3040,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
-
-
     private void TintButton_MouseEnter(
         object sender,
         MouseEventArgs e)
@@ -3073,7 +3050,6 @@ public partial class SettingsWindow : Window
             1.06);
 
     }
-
 
     private void TintButton_MouseLeave(
         object sender,
@@ -3114,7 +3090,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // ==========================
     // 右上角关闭 = 只隐藏窗口（程序继续在托盘里活）
     // ==========================
@@ -3130,7 +3105,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void CloseButton_Click(
         object sender,
         MouseButtonEventArgs e)
@@ -3141,7 +3115,6 @@ public partial class SettingsWindow : Window
         Close();
 
     }
-
 
     private void CloseButton_MouseEnter(
         object sender,
@@ -3154,7 +3127,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void CloseButton_MouseLeave(
         object sender,
         MouseEventArgs e)
@@ -3166,7 +3138,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     // 程序退出时由 MainWindow 调用：置标记 + 真关闭
     // 只调 Close() 不置标记的话，OnClosing 会把这次关闭 Cancel 成“只隐藏”，
     // 可见窗口卡在“关不掉”的状态会拖住 Application.Shutdown
@@ -3176,7 +3147,6 @@ public partial class SettingsWindow : Window
 
         isAppShuttingDown =
             true;
-
 
         try
         {
@@ -3195,7 +3165,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     protected override void OnClosing(
         System.ComponentModel.CancelEventArgs e)
@@ -3239,7 +3208,6 @@ public partial class SettingsWindow : Window
             return;
 
         }
-
 
         e.Cancel =
             true;
@@ -3285,7 +3253,6 @@ public partial class SettingsWindow : Window
             });
 
     }
-
 
     // ==========================
     // 落盘：ValueChanged / Checked 之后攒 350ms 写一次
@@ -3337,7 +3304,6 @@ public partial class SettingsWindow : Window
 
     }
 
-
     private void SaveTimer_Tick(
         object? sender,
         EventArgs e)
@@ -3351,7 +3317,6 @@ public partial class SettingsWindow : Window
         SaveWallpaperSettings();
 
     }
-
 
     private void SaveToStore()
     {
@@ -3371,7 +3336,6 @@ public partial class SettingsWindow : Window
                     dir);
 
             }
-
 
             // 读-改-写：只更新自己的这几个键
             // （Dock 两个滑块 + 材质预设 + 展板两个 + 开关），文件里别的键一个都不碰
@@ -3418,12 +3382,16 @@ public partial class SettingsWindow : Window
                 ? 1.0
                 : 0.0;
 
+            data["startupBottomOffset"] =
+                startupBottomOffsetValue;
+
+            data["startupOffsetX"] =
+                startupOffsetXValue;
 
             string json =
                 System.Text.Json.JsonSerializer
                     .Serialize<Dictionary<string, double>>(
                         data);
-
 
             File.WriteAllText(
                 StorePath,
@@ -3441,7 +3409,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     private Dictionary<string, double> ReadStoreRaw()
     {
@@ -3478,7 +3445,6 @@ public partial class SettingsWindow : Window
         }
 
     }
-
 
     // 手改过的存档可能塞进 NaN / 越界值：一律夹回合法区间
 

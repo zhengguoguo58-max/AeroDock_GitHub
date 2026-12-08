@@ -39,7 +39,6 @@ namespace GlassDock
         // 背板类型：2 = Mica（原来用的就是这个，保持不变）
         private const int DWMSBT_MAINWINDOW = 2;
 
-
         // ==========================
         // 窗口样式（判断是不是分层窗口用的）
         // ==========================
@@ -47,7 +46,6 @@ namespace GlassDock
         private const int GWL_EXSTYLE = -20;
 
         private const int WS_EX_LAYERED = 0x00080000;
-
 
         // ==========================
         // SetWindowCompositionAttribute（Win10 的亚克力）
@@ -69,7 +67,6 @@ namespace GlassDock
         // AccentFlags：1 = 四条边都画
         private const int ACCENT_FLAG_DRAW_ALL_BORDERS = 1;
 
-
         // ==========================
         // 亚克力着色（低调深灰蓝，和 Dock 深色玻璃靠色）
         // ==========================
@@ -82,11 +79,9 @@ namespace GlassDock
 
         private const int AccentTintBlue = 0x24;
 
-
         // 兜底纯色背景的不透明度（0x00 全透明 ~ 0xFF 不透明）
 
         private const byte SolidFallbackAlpha = 0xB4;   // 70%
-
 
         // ==========================
         // 系统版本分界线
@@ -98,8 +93,6 @@ namespace GlassDock
 
         private const int Win11Build = 22000;           // Win11 起点
 
-
-
         /// <summary>
         /// 分层窗口（AllowsTransparency = true）上硬开亚克力，
         /// 有些 Win10 版本会把整个窗口刷成不透明黑。
@@ -109,14 +102,10 @@ namespace GlassDock
         /// </summary>
         private static readonly bool AllowAccentOnLayeredWindow = false;
 
-
-
         /// <summary>
         /// 上一次实际生效的材质方案（排查问题时看它就行）
         /// </summary>
         public static string LastAppliedMode { get; private set; } = "未应用";
-
-
 
         /// <summary>
         /// 当前系统是不是 Win11（22000 起）
@@ -129,7 +118,6 @@ namespace GlassDock
             }
         }
 
-
         // ==========================
         // P/Invoke
         // ==========================
@@ -141,24 +129,20 @@ namespace GlassDock
             ref int attrValue,
             int attrSize);
 
-
         [DllImport("user32.dll", SetLastError = true)]
         private static extern int SetWindowCompositionAttribute(
             IntPtr hwnd,
             ref WindowCompositionAttributeData data);
-
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
         private static extern IntPtr GetWindowLongPtr64(
             IntPtr hwnd,
             int index);
 
-
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
         private static extern int GetWindowLong32(
             IntPtr hwnd,
             int index);
-
 
         [StructLayout(LayoutKind.Sequential)]
         private struct AccentPolicy
@@ -169,7 +153,6 @@ namespace GlassDock
             public int AnimationId;
         }
 
-
         [StructLayout(LayoutKind.Sequential)]
         private struct WindowCompositionAttributeData
         {
@@ -177,8 +160,6 @@ namespace GlassDock
             public IntPtr Data;
             public int SizeOfData;
         }
-
-
 
         // ==========================
         // 对外唯一入口
@@ -189,7 +170,6 @@ namespace GlassDock
         {
             if (window == null)
                 return;
-
 
             // 材质属于锦上添花
             // 任何异常都只写进 LastAppliedMode，绝不往外抛
@@ -207,8 +187,6 @@ namespace GlassDock
             }
         }
 
-
-
         // ==========================
         // 真正干活的：按系统版本挑方案
         // ==========================
@@ -217,7 +195,6 @@ namespace GlassDock
         {
             IntPtr hwnd =
                 GetHandle(window);
-
 
             // 句柄没建立起来（窗口还没 Show）就什么都别设
             // 免得把无效句柄传给系统
@@ -230,10 +207,8 @@ namespace GlassDock
                 return;
             }
 
-
             int build =
                 GetWindowsBuild();
-
 
             // 透明窗口(AllowsTransparency = true)是分层窗口(WS_EX_LAYERED)
             // DWM 的系统背板(云母 / 亚克力)在分层窗口上不会生效，
@@ -244,7 +219,6 @@ namespace GlassDock
             bool transparent =
                 IsTransparencyAllowed(window);
 
-
             // ==========================
             // 一、Win11：沿用原有最好效果（DWM 系统背板 + 深色模式）
             // ==========================
@@ -253,13 +227,11 @@ namespace GlassDock
             {
                 bool backdropOk = false;
 
-
                 if (!transparent)
                 {
                     backdropOk =
                         TrySetSystemBackdrop(hwnd);
                 }
-
 
                 // 深色模式和分层无关，能设就设
                 // 设不上也只是标题栏配色不同
@@ -268,7 +240,6 @@ namespace GlassDock
                     hwnd,
                     build);
 
-
                 if (backdropOk)
                 {
                     LastAppliedMode =
@@ -276,7 +247,6 @@ namespace GlassDock
 
                     return;
                 }
-
 
                 if (transparent)
                 {
@@ -288,7 +258,6 @@ namespace GlassDock
 
                     return;
                 }
-
 
                 // 走到这里 = Win11 的普通窗口但背板调用失败
                 //（DWM 被关掉 / 属性不被支持，比如 22000）
@@ -303,7 +272,6 @@ namespace GlassDock
                     build);
             }
 
-
             // ==========================
             // 二、Win10 降级：SetWindowCompositionAttribute
             // ==========================
@@ -311,7 +279,6 @@ namespace GlassDock
             bool layered =
                 transparent ||
                 IsLayeredByStyle(hwnd);
-
 
             if (layered &&
                 !AllowAccentOnLayeredWindow)
@@ -325,10 +292,8 @@ namespace GlassDock
                 return;
             }
 
-
             if (TryApplyAccent(hwnd, build))
                 return;
-
 
             // ==========================
             // 三、最后兜底：半透明纯色背景
@@ -336,8 +301,6 @@ namespace GlassDock
 
             ApplySolidFallback(window);
         }
-
-
 
         // ==========================
         // Win11：系统背板（云母）
@@ -353,7 +316,6 @@ namespace GlassDock
                     DWMSBT_MAINWINDOW))
                 return true;
 
-
             // 22000（Win11 21H2）：只认这个未公开的云母开关
 
             if (TrySetDwmInt(
@@ -362,11 +324,8 @@ namespace GlassDock
                     1))
                 return true;
 
-
             return false;
         }
-
-
 
         // ==========================
         // 深色模式（Win10 1809+ / Win11）
@@ -385,7 +344,6 @@ namespace GlassDock
                     return;
             }
 
-
             // 旧编号兜底（系统认不出就什么都不做）
 
             TrySetDwmInt(
@@ -393,8 +351,6 @@ namespace GlassDock
                 DWMWA_USE_IMMERSIVE_DARK_MODE_LEGACY,
                 1);
         }
-
-
 
         // ==========================
         // Win10：亚克力 → 模糊 → 半透明纯色，逐级降
@@ -411,7 +367,6 @@ namespace GlassDock
                     AccentTintGreen,
                     AccentTintBlue);
 
-
             // 1803（17134）起才有真正的亚克力
 
             if (build >= Win10AcrylicBuild &&
@@ -425,7 +380,6 @@ namespace GlassDock
 
                 return true;
             }
-
 
             // 1507 起的 Aero 模糊（没有噪点，但至少有磨砂感）
 
@@ -442,7 +396,6 @@ namespace GlassDock
                 return true;
             }
 
-
             // 连模糊都不给：只留半透明纯色
 
             if (TrySetAccent(
@@ -456,10 +409,8 @@ namespace GlassDock
                 return true;
             }
 
-
             return false;
         }
-
 
         // ==========================
         // SetWindowCompositionAttribute 单次调用
@@ -473,7 +424,6 @@ namespace GlassDock
         {
             IntPtr buffer = IntPtr.Zero;
 
-
             try
             {
                 var policy = new AccentPolicy
@@ -484,20 +434,16 @@ namespace GlassDock
                     AnimationId = 0
                 };
 
-
                 int size =
                     Marshal.SizeOf(typeof(AccentPolicy));
 
-
                 buffer =
                     Marshal.AllocHGlobal(size);
-
 
                 Marshal.StructureToPtr(
                     policy,
                     buffer,
                     false);
-
 
                 var data = new WindowCompositionAttributeData
                 {
@@ -506,12 +452,10 @@ namespace GlassDock
                     SizeOfData = size
                 };
 
-
                 int result =
                     SetWindowCompositionAttribute(
                         hwnd,
                         ref data);
-
 
                 return result != 0;
             }
@@ -540,8 +484,6 @@ namespace GlassDock
             }
         }
 
-
-
         // ==========================
         // 最后的兜底：半透明纯色背景
         // 绝不覆盖 XAML 自己画好的玻璃层
@@ -566,16 +508,13 @@ namespace GlassDock
                     return;
                 }
 
-
                 var current =
                     window.Background as SolidColorBrush;
-
 
                 bool backgroundIsEmpty =
                     window.Background == null ||
                     (current != null &&
                      current.Color.A == 0);
-
 
                 // 窗口本来就有背景（Dock 的玻璃是 XAML 画的）
                 // 就不动它，免得把好看的效果盖成一坨纯色
@@ -588,7 +527,6 @@ namespace GlassDock
                     return;
                 }
 
-
                 var brush = new SolidColorBrush(
                     Color.FromArgb(
                         SolidFallbackAlpha,
@@ -596,12 +534,9 @@ namespace GlassDock
                         (byte)AccentTintGreen,
                         (byte)AccentTintBlue));
 
-
                 brush.Freeze();
 
-
                 window.Background = brush;
-
 
                 LastAppliedMode =
                     "半透明纯色背景(材质 API 全部失败)";
@@ -616,7 +551,6 @@ namespace GlassDock
                     ex.GetType().Name;
             }
         }
-
 
         // ==========================
         // 小工具
@@ -637,8 +571,6 @@ namespace GlassDock
             }
         }
 
-
-
         private static int GetWindowsBuild()
         {
             try
@@ -653,8 +585,6 @@ namespace GlassDock
                 return 0;
             }
         }
-
-
 
         // 窗口是不是「透明窗口」
         // 读不到就当成透明（宁可不做背板，也不留矩形痕迹）
@@ -671,8 +601,6 @@ namespace GlassDock
                 return true;
             }
         }
-
-
 
         // 系统层面再确认一次是不是分层窗口
         //（有的窗口是被别处代码手工加上 WS_EX_LAYERED 的）
@@ -691,7 +619,6 @@ namespace GlassDock
                                 hwnd,
                                 GWL_EXSTYLE));
 
-
                 return
                     (exStyle.ToInt64() & WS_EX_LAYERED) != 0;
             }
@@ -703,8 +630,6 @@ namespace GlassDock
                 return false;
             }
         }
-
-
 
         // 设一个 DWM 整型属性
         // S_OK == 0；系统不支持的属性会给 E_INVALIDARG
@@ -718,14 +643,12 @@ namespace GlassDock
             {
                 int data = value;
 
-
                 int hr =
                     DwmSetWindowAttribute(
                         hwnd,
                         attribute,
                         ref data,
                         sizeof(int));
-
 
                 return hr == 0;
             }
@@ -736,8 +659,6 @@ namespace GlassDock
                 return false;
             }
         }
-
-
 
         // SetWindowCompositionAttribute 的 GradientColor 是 ABGR
 
@@ -752,8 +673,6 @@ namespace GlassDock
                    (green << 8) |
                    red;
         }
-
-
 
     }
 }

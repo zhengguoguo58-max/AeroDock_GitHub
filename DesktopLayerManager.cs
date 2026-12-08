@@ -3,40 +3,25 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
-
 namespace GlassDock
 {
 
-
 public static class DesktopLayerManager
 {
-
 
     // ==============================
     // Win32结构
     // ==============================
 
-
     private delegate bool EnumWindowsProc(
         IntPtr hWnd,
         IntPtr lParam);
-
-
-
-
-
 
     [DllImport(
         "user32.dll")]
     private static extern bool EnumWindows(
         EnumWindowsProc lpEnumFunc,
         IntPtr lParam);
-
-
-
-
-
-
 
     [DllImport(
         "user32.dll",
@@ -47,12 +32,6 @@ public static class DesktopLayerManager
         string className,
         string windowTitle);
 
-
-
-
-
-
-
     [DllImport(
         "user32.dll")]
     private static extern IntPtr SendMessage(
@@ -61,24 +40,11 @@ public static class DesktopLayerManager
         IntPtr wParam,
         IntPtr lParam);
 
-
-
-
-
-
-
     [DllImport(
         "user32.dll")]
     private static extern IntPtr SetParent(
         IntPtr hWndChild,
         IntPtr hWndNewParent);
-
-
-
-
-
-
-
 
     [DllImport(
         "user32.dll")]
@@ -91,69 +57,34 @@ public static class DesktopLayerManager
         int cy,
         uint flags);
 
-
-
-
-
-
-
-
-
     private const uint WM_SPAWN_WORKER =
         0x052C;
-
-
-
-
-
 
     private static readonly IntPtr HWND_BOTTOM =
         new IntPtr(1);
 
-
-
-
-
-
     private const uint SWP_NOSIZE =
         0x0001;
-
-
 
     private const uint SWP_NOMOVE =
         0x0002;
 
-
-
     private const uint SWP_NOACTIVATE =
         0x0010;
-
-
-
-
-
-
-
-
 
     // ==============================
     // 刷新进入桌面层
     // ==============================
 
-
     public static void Refresh(
         Window window)
     {
 
-
         try
         {
 
-
             PlaceWindowBehindIcons(
                 window);
-
-
 
         }
         catch
@@ -161,45 +92,26 @@ public static class DesktopLayerManager
 
         }
 
-
-
     }
-
-
-
-
-
-
-
-
 
     // ==============================
     // 放入桌面层
     // ==============================
 
-
     public static void PlaceWindowBehindIcons(
         Window window)
     {
 
-
         try
         {
-
 
             IntPtr hwnd =
                 new WindowInteropHelper(
                     window)
                 .Handle;
 
-
-
-
-
-
             if(hwnd == IntPtr.Zero)
             {
-
 
                 window.SourceInitialized +=
                     (s,e)=>
@@ -210,40 +122,19 @@ public static class DesktopLayerManager
 
                     };
 
-
                 return;
 
-
             }
-
-
-
-
-
-
-
 
             IntPtr worker =
                 GetWorkerW();
 
-
-
-
-
-
-
             if(worker != IntPtr.Zero)
             {
-
 
                 SetParent(
                     hwnd,
                     worker);
-
-
-
-
-
 
                 // 防止置顶
 
@@ -258,47 +149,25 @@ public static class DesktopLayerManager
                     SWP_NOSIZE |
                     SWP_NOACTIVATE);
 
-
-
             }
-
-
 
         }
         catch
         {
 
-
         }
 
-
-
     }
-
-
-
-
-
-
-
-
 
     // ==============================
     // 获取WorkerW
     // ==============================
 
-
     private static IntPtr GetWorkerW()
     {
 
-
         IntPtr workerW =
             IntPtr.Zero;
-
-
-
-
-
 
         IntPtr progman =
             FindWindowEx(
@@ -307,15 +176,8 @@ public static class DesktopLayerManager
                 "Progman",
                 null);
 
-
-
-
-
-
-
         if(progman != IntPtr.Zero)
         {
-
 
             SendMessage(
                 progman,
@@ -323,20 +185,11 @@ public static class DesktopLayerManager
                 IntPtr.Zero,
                 IntPtr.Zero);
 
-
         }
-
-
-
-
-
-
-
 
         EnumWindows(
             (hwnd,lParam)=>
             {
-
 
                 IntPtr shellView =
                     FindWindowEx(
@@ -345,14 +198,8 @@ public static class DesktopLayerManager
                         "SHELLDLL_DefView",
                         null);
 
-
-
-
-
-
                 if(shellView != IntPtr.Zero)
                 {
-
 
                     workerW =
                         FindWindowEx(
@@ -361,73 +208,37 @@ public static class DesktopLayerManager
                             "WorkerW",
                             null);
 
-
-
-
-
-
                     return false;
-
 
                 }
 
-
-
-
-
                 return true;
-
-
 
             },
             IntPtr.Zero);
 
-
-
-
-
-
         return workerW;
 
-
-
     }
-
-
-
-
-
 
     // ==============================
     // 强制刷新层级
     // ==============================
 
-
     public static void ResetLayer(
         Window window)
     {
 
-
         try
         {
-
 
             IntPtr hwnd =
                 new WindowInteropHelper(
                     window)
                 .Handle;
 
-
-
-
-
             if(hwnd == IntPtr.Zero)
                 return;
-
-
-
-
-
 
             SetWindowPos(
                 hwnd,
@@ -440,22 +251,13 @@ public static class DesktopLayerManager
                 SWP_NOSIZE |
                 SWP_NOACTIVATE);
 
-
-
         }
         catch
         {
 
         }
 
-
-
     }
-
-
-
-
-
 
 }
 
