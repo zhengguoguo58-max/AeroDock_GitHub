@@ -4,6 +4,21 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.0] - 2026-12-11
+
+### Added & Improved / 新增与优化
+
+- **实时桌面背景物理光学液态玻璃（Liquid Glass）**：
+  - 新增独立后台抓屏线程（`DesktopBackdropCapture`），基于 `WDA_EXCLUDEFROMCAPTURE` 无闪烁捕获窗口后方真实桌面与活动窗口，自动回退静态壁纸。
+  - 引入 96px 大边距 + 每帧 VSync 亚像素 UV 重投影，彻底消除拖动与移动过程中的抽帧顿挫。
+- **GPU 硬件加速光学着色器（HLSL `ps_3_0`）**：
+  - 连续曲率圆角/胶囊 SDF、曲面玻璃倒角高度场、3D 斯涅尔定律折射（IOR 1.50）、边缘 RGB 物理棱镜色散以及 GGX + Smith + 电介质菲涅尔 PBR 镜面高光。
+  - 升级双环 17-tap 高斯圆盘模糊，0% 保持 1:1 高透高清，最高支持 28px 深度磨砂，大幅拉宽透明度与模糊度滑块的视觉调节幅度。
+  - 经典亚克力 / 极简纯色 / 高光质感三档预设与大展板全面接入物理透镜效果，与展板自定义壁纸完全兼容。
+- **设置中心 UI 全面重做**：
+  - 采用 Aero Studio 深曜石液态玻璃视觉体系，左上角替换为 AeroDock 官方 Logo。
+  - 引入 AeroClean 同款 360° 旋转竖条拨动开关，并强化深灰（关）/ 蓝青渐变（开）双色状态区分。
+
 ## [1.0.0] - 2026-10-19
 
 ### Added / 新增

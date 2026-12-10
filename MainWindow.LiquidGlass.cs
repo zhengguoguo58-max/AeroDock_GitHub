@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
@@ -10,14 +11,34 @@ namespace GlassDock;
 
 public partial class MainWindow
 {
+    // 96px 大外扩边距：拖动窗口时 UI 线程每帧做精确亚像素 UV 重投影，彻底消除抽帧卡顿
+    private const int DockCaptureMarginPx = 96;
+    private const int BoardCaptureMarginPx = 64;
+
+    private DesktopBackdropCapture? dockBackdropCapture;
+    private DesktopBackdropCapture? boardBackdropCapture;
+
     private LiquidGlassEffect? dockLiquidGlassEffect;
-    private ImageBrush? dockWallpaperBackdropBrush;
-    private BitmapSource? cachedDesktopWallpaper;
-    private Brush? dockGlassBaseFallbackBrush;
+    private ImageBrush? dockBackdropBrush;
     private bool isLiquidGlassActive;
-    private readonly Stopwatch liquidGlassClock = Stopwatch.StartNew();
-    private Rect lastLiquidViewbox = Rect.Empty;
-    private double lastLiquidAspect = -1;
+    private bool isDockUsingLiveBackdrop;
+
+    private LiquidGlassEffect? boardLiquidGlassEffect;
+    private ImageBrush? boardBackdropBrush;
+    private bool isBoardLiquidGlassActive;
+    private bool isBoardUsingLiveBackdrop;
+
+    private BitmapSource? cachedDesktopWallpaper;
+
+    private double dockDesiredBlurPx;
+    private double boardDesiredBlurPx;
+    private double lastDockBlurUvY = -1;
+    private double lastBoardBlurUvY = -1;
+
+    private double lastDockAspect = -1;
+    private double lastDockCornerNorm = -1;
+    private double lastBoardAspect = -1;
+    private double lastBoardCornerNorm = -1;
 
     private void InitializeLiquidGlass()
     {
@@ -26,35 +47,35 @@ public partial class MainWindow
 
         try
         {
-            dockGlassBaseFallbackBrush ??= DockGlassBase.Background;
-
             LoadDesktopWallpaperForRefraction();
 
-            if (cachedDesktopWallpaper == null)
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            dockBackdropCapture = new DesktopBackdropCapture(ownsExclusion: true, minIntervalMs: 16);
+            bool liveSupported = hwnd != IntPtr.Zero && dockBackdropCapture.TryEnableExclusion(hwnd);
+
+            if (liveSupported)
+            {
+                boardBackdropCapture = new DesktopBackdropCapture(ownsExclusion: false, minIntervalMs: 24);
+                boardBackdropCapture.TryEnableExclusion(hwnd);
+            }
+
+            if (!liveSupported && cachedDesktopWallpaper == null)
                 return;
 
-            dockWallpaperBackdropBrush = new ImageBrush(cachedDesktopWallpaper)
-            {
-                Stretch = Stretch.Fill,
-                ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
-                Viewbox = new Rect(0, 0, 1, 1)
-            };
+            dockBackdropBrush = CreateBackdropImageBrush(cachedDesktopWallpaper);
+            dockLiquidGlassEffect = new LiquidGlassEffect();
 
-            RenderOptions.SetBitmapScalingMode(
-                dockWallpaperBackdropBrush,
-                BitmapScalingMode.HighQuality);
-
-            dockLiquidGlassEffect = new LiquidGlassEffect
+            if (LaunchBoardGlassBase != null)
             {
-                RefractionStrength = 1.0,
-                DispersionStrength = 1.0,
-                HighlightStrength = 1.0
-            };
+                boardBackdropBrush = CreateBackdropImageBrush(cachedDesktopWallpaper);
+                boardLiquidGlassEffect = new LiquidGlassEffect();
+            }
 
             SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChangedForLiquidGlass;
 
             ApplyDockMaterial();
-            UpdateLiquidGlassBackdropTransform();
+            ApplyLaunchBoardMaterial();
+            UpdateLiquidGlassFrame(urgentCapture: true);
         }
         catch (Exception ex)
         {
@@ -62,11 +83,43 @@ public partial class MainWindow
         }
     }
 
+    private static ImageBrush CreateBackdropImageBrush(ImageSource? initialSource)
+    {
+        ImageBrush brush = new ImageBrush
+        {
+            ImageSource = initialSource,
+            Stretch = Stretch.Fill,
+            ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
+            Viewbox = new Rect(0, 0, 1, 1)
+        };
+
+        RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+        return brush;
+    }
+
     private void DisposeLiquidGlass()
     {
         try
         {
             SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChangedForLiquidGlass;
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            boardBackdropCapture?.Dispose();
+            boardBackdropCapture = null;
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            dockBackdropCapture?.Dispose();
+            dockBackdropCapture = null;
         }
         catch
         {
@@ -84,12 +137,13 @@ public partial class MainWindow
         {
             LoadDesktopWallpaperForRefraction();
 
-            if (dockWallpaperBackdropBrush != null && cachedDesktopWallpaper != null)
-            {
-                dockWallpaperBackdropBrush.ImageSource = cachedDesktopWallpaper;
-                lastLiquidViewbox = Rect.Empty;
-                UpdateLiquidGlassBackdropTransform();
-            }
+            if (!isDockUsingLiveBackdrop && dockBackdropBrush != null && cachedDesktopWallpaper != null)
+                dockBackdropBrush.ImageSource = cachedDesktopWallpaper;
+
+            if (!isBoardUsingLiveBackdrop && boardBackdropBrush != null && cachedDesktopWallpaper != null)
+                boardBackdropBrush.ImageSource = cachedDesktopWallpaper;
+
+            UpdateLiquidGlassFrame(urgentCapture: true);
         });
     }
 
@@ -141,91 +195,354 @@ public partial class MainWindow
 
     private bool SyncLiquidGlassMaterial()
     {
+        bool hasAnySource =
+            (dockBackdropCapture != null && dockBackdropCapture.IsLiveCaptureActive) ||
+            cachedDesktopWallpaper != null;
+
         if (DockGlassBase == null ||
             dockLiquidGlassEffect == null ||
-            dockWallpaperBackdropBrush == null ||
-            cachedDesktopWallpaper == null)
+            dockBackdropBrush == null ||
+            !hasAnySource)
         {
             isLiquidGlassActive = false;
             return false;
         }
 
-        // 极简纯色预设时关闭液态折射，保持极简纯色行为不变
-        if (dockMaterialPreset == DockMaterialPreset.Minimal)
+        if (!isLiquidGlassActive)
         {
-            if (isLiquidGlassActive)
-            {
-                DockGlassBase.Effect = null;
-                if (dockGlassBaseFallbackBrush != null)
-                    DockGlassBase.Background = dockGlassBaseFallbackBrush;
-                isLiquidGlassActive = false;
-            }
+            DockGlassBase.Background = dockBackdropBrush;
+            DockGlassBase.Effect = dockLiquidGlassEffect;
+            isLiquidGlassActive = true;
+        }
 
+        double opacityNorm = Math.Clamp((dockOpacityValue - 0.1) / 0.9, 0.0, 1.0);
+        double blurNorm = Math.Clamp(dockBlurValue / 100.0, 0.0, 1.0);
+
+        // 三档预设全部开启高透高清物理透镜效果，大幅拉宽透明度与模糊度的可见调节区间：
+        // - Opacity 10% -> 几乎全透隐形水晶；100% -> 浓郁深邃玻璃质感
+        // - Blur 0% -> 0px 单点高清锐利；100% -> 24px 浓郁磨砂毛玻璃
+        switch (dockMaterialPreset)
+        {
+            case DockMaterialPreset.Glossy:
+                dockLiquidGlassEffect.RefractionStrength = 1.18;
+                dockLiquidGlassEffect.DispersionStrength = 1.15;
+                dockLiquidGlassEffect.HighlightStrength = 0.55 + opacityNorm * 0.85;
+                dockLiquidGlassEffect.TintOpacity = opacityNorm * 0.42;
+                dockDesiredBlurPx = blurNorm * 22.0;
+                break;
+
+            case DockMaterialPreset.Minimal:
+                dockLiquidGlassEffect.RefractionStrength = 0.88;
+                dockLiquidGlassEffect.DispersionStrength = 0.0;
+                dockLiquidGlassEffect.HighlightStrength = 0.32 + opacityNorm * 0.55;
+                dockLiquidGlassEffect.TintOpacity = opacityNorm * 0.68;
+                dockDesiredBlurPx = blurNorm * 20.0;
+                break;
+
+            default: // DockMaterialPreset.Acrylic
+                dockLiquidGlassEffect.RefractionStrength = 1.00;
+                dockLiquidGlassEffect.DispersionStrength = 0.72;
+                dockLiquidGlassEffect.HighlightStrength = 0.45 + opacityNorm * 0.72;
+                dockLiquidGlassEffect.TintOpacity = opacityNorm * 0.58;
+                dockDesiredBlurPx = blurNorm * 26.0;
+                break;
+        }
+
+        lastDockBlurUvY = -1;
+        UpdateDockLiquidGlass(urgentCapture: true);
+
+        // 切换预设时同步更新大展板材质，确保与 Dock 风格一致
+        if (isBoardLiquidGlassActive)
+            SyncLaunchBoardLiquidGlassMaterial();
+
+        return true;
+    }
+
+    private bool SyncLaunchBoardLiquidGlassMaterial()
+    {
+        bool hasAnySource =
+            (boardBackdropCapture != null && boardBackdropCapture.IsLiveCaptureActive) ||
+            cachedDesktopWallpaper != null;
+
+        if (LaunchBoardGlassBase == null ||
+            boardLiquidGlassEffect == null ||
+            boardBackdropBrush == null ||
+            !hasAnySource)
+        {
+            isBoardLiquidGlassActive = false;
             return false;
         }
 
-        if (!isLiquidGlassActive)
+        if (!isBoardLiquidGlassActive)
         {
-            DockGlassBase.Background = dockWallpaperBackdropBrush;
-            DockGlassBase.Effect = dockLiquidGlassEffect;
-            isLiquidGlassActive = true;
-            lastLiquidViewbox = Rect.Empty;
+            LaunchBoardGlassBase.Background = boardBackdropBrush;
+            LaunchBoardGlassBase.Effect = boardLiquidGlassEffect;
+            isBoardLiquidGlassActive = true;
         }
 
-        // 用滑块和预设微调折射、色散和高光力度（不做任何均匀磨砂）
-        double opacityNorm = Math.Clamp(dockOpacityValue, 0.05, 1.0);
-        double blurNorm = Math.Clamp(dockBlurValue / 100.0, 0.0, 1.0);
-        bool isGlossy = dockMaterialPreset == DockMaterialPreset.Glossy;
+        double opacityNorm = Math.Clamp((launchBoardOpacityValue - 0.1) / 0.9, 0.0, 1.0);
+        double blurNorm = Math.Clamp(launchBoardBlurValue / 100.0, 0.0, 1.0);
 
-        dockLiquidGlassEffect.RefractionStrength =
-            (isGlossy ? 1.15 : 0.95) + blurNorm * 0.45;
+        switch (dockMaterialPreset)
+        {
+            case DockMaterialPreset.Glossy:
+                boardLiquidGlassEffect.RefractionStrength = 1.12;
+                boardLiquidGlassEffect.DispersionStrength = 1.05;
+                boardLiquidGlassEffect.HighlightStrength = 0.50 + opacityNorm * 0.80;
+                boardLiquidGlassEffect.TintOpacity = opacityNorm * 0.45;
+                boardDesiredBlurPx = blurNorm * 24.0;
+                break;
 
-        dockLiquidGlassEffect.DispersionStrength =
-            (isGlossy ? 1.15 : 0.90) + opacityNorm * 0.35;
+            case DockMaterialPreset.Minimal:
+                boardLiquidGlassEffect.RefractionStrength = 0.86;
+                boardLiquidGlassEffect.DispersionStrength = 0.0;
+                boardLiquidGlassEffect.HighlightStrength = 0.30 + opacityNorm * 0.52;
+                boardLiquidGlassEffect.TintOpacity = opacityNorm * 0.70;
+                boardDesiredBlurPx = blurNorm * 22.0;
+                break;
 
-        dockLiquidGlassEffect.HighlightStrength =
-            (isGlossy ? 1.12 : 0.90) + opacityNorm * 0.28;
+            default: // DockMaterialPreset.Acrylic
+                boardLiquidGlassEffect.RefractionStrength = 0.98;
+                boardLiquidGlassEffect.DispersionStrength = 0.65;
+                boardLiquidGlassEffect.HighlightStrength = 0.42 + opacityNorm * 0.68;
+                boardLiquidGlassEffect.TintOpacity = opacityNorm * 0.60;
+                boardDesiredBlurPx = blurNorm * 28.0;
+                break;
+        }
 
-        UpdateLiquidGlassBackdropTransform();
+        lastBoardBlurUvY = -1;
+        UpdateBoardLiquidGlass(urgentCapture: true);
         return true;
     }
 
     private void UpdateLiquidGlassFrame()
     {
-        if (!isLiquidGlassActive || dockLiquidGlassEffect == null)
-            return;
-
-        dockLiquidGlassEffect.Time = liquidGlassClock.Elapsed.TotalSeconds;
-        UpdateLiquidGlassBackdropTransform();
+        UpdateLiquidGlassFrame(urgentCapture: false);
     }
 
-    private void UpdateLiquidGlassBackdropTransform()
+    private void UpdateLiquidGlassFrame(bool urgentCapture)
     {
-        if (!isLiquidGlassActive ||
-            DockGlassBase == null ||
+        if (!IsLoaded || !IsVisible || WindowState == WindowState.Minimized)
+        {
+            dockBackdropCapture?.Pause();
+            boardBackdropCapture?.Pause();
+            return;
+        }
+
+        if (isLiquidGlassActive)
+            UpdateDockLiquidGlass(urgentCapture);
+
+        if (isBoardLiquidGlassActive && isLaunchBoardOpen)
+            UpdateBoardLiquidGlass(urgentCapture);
+        else
+            boardBackdropCapture?.Pause();
+    }
+
+    private void UpdateDockLiquidGlass(bool urgentCapture)
+    {
+        if (DockGlassBase == null ||
             dockLiquidGlassEffect == null ||
-            dockWallpaperBackdropBrush == null ||
-            cachedDesktopWallpaper == null ||
-            !IsLoaded)
+            dockBackdropBrush == null ||
+            !DockGlassBase.IsVisible)
             return;
 
         double w = DockGlassBase.ActualWidth;
         double h = DockGlassBase.ActualHeight;
-        if (w <= 2 || h <= 2)
+        if (w <= 4 || h <= 4)
             return;
 
         double aspect = w / h;
-        if (Math.Abs(aspect - lastLiquidAspect) > 0.005)
+        if (Math.Abs(aspect - lastDockAspect) > 0.004)
         {
             dockLiquidGlassEffect.Aspect = aspect;
-            lastLiquidAspect = aspect;
+            lastDockAspect = aspect;
         }
+
+        double cornerNorm = Math.Clamp(DockGlassBase.CornerRadius.TopLeft / h, 0.025, 0.495);
+        if (Math.Abs(cornerNorm - lastDockCornerNorm) > 0.002)
+        {
+            dockLiquidGlassEffect.CornerRadiusNorm = cornerNorm;
+            lastDockCornerNorm = cornerNorm;
+        }
+
+        if (UpdateElementLiveBackdrop(
+            DockGlassBase,
+            dockBackdropCapture,
+            dockBackdropBrush,
+            dockLiquidGlassEffect,
+            DockCaptureMarginPx,
+            dockDesiredBlurPx,
+            ref lastDockBlurUvY,
+            urgentCapture))
+        {
+            isDockUsingLiveBackdrop = true;
+            return;
+        }
+
+        isDockUsingLiveBackdrop = false;
+        UpdateWallpaperFallbackBackdrop(
+            DockGlassBase,
+            dockBackdropBrush,
+            dockLiquidGlassEffect,
+            dockDesiredBlurPx,
+            ref lastDockBlurUvY);
+    }
+
+    private void UpdateBoardLiquidGlass(bool urgentCapture)
+    {
+        if (LaunchBoardGlassBase == null ||
+            boardLiquidGlassEffect == null ||
+            boardBackdropBrush == null ||
+            !LaunchBoardGlassBase.IsVisible)
+            return;
+
+        double w = LaunchBoardGlassBase.ActualWidth;
+        double h = LaunchBoardGlassBase.ActualHeight;
+        if (w <= 4 || h <= 4)
+            return;
+
+        double aspect = w / h;
+        if (Math.Abs(aspect - lastBoardAspect) > 0.004)
+        {
+            boardLiquidGlassEffect.Aspect = aspect;
+            lastBoardAspect = aspect;
+        }
+
+        double cornerNorm = Math.Clamp(LaunchBoardGlassBase.CornerRadius.TopLeft / h, 0.025, 0.495);
+        if (Math.Abs(cornerNorm - lastBoardCornerNorm) > 0.002)
+        {
+            boardLiquidGlassEffect.CornerRadiusNorm = cornerNorm;
+            lastBoardCornerNorm = cornerNorm;
+        }
+
+        if (UpdateElementLiveBackdrop(
+            LaunchBoardGlassBase,
+            boardBackdropCapture,
+            boardBackdropBrush,
+            boardLiquidGlassEffect,
+            BoardCaptureMarginPx,
+            boardDesiredBlurPx,
+            ref lastBoardBlurUvY,
+            urgentCapture))
+        {
+            isBoardUsingLiveBackdrop = true;
+            return;
+        }
+
+        isBoardUsingLiveBackdrop = false;
+        UpdateWallpaperFallbackBackdrop(
+            LaunchBoardGlassBase,
+            boardBackdropBrush,
+            boardLiquidGlassEffect,
+            boardDesiredBlurPx,
+            ref lastBoardBlurUvY);
+    }
+
+    private bool UpdateElementLiveBackdrop(
+        FrameworkElement element,
+        DesktopBackdropCapture? capture,
+        ImageBrush brush,
+        LiquidGlassEffect effect,
+        int marginPx,
+        double desiredBlurPx,
+        ref double lastBlurUvY,
+        bool urgentCapture)
+    {
+        if (capture == null || !capture.IsLiveCaptureActive)
+            return false;
 
         try
         {
-            // 拿 DockGlassBase 在物理屏幕上的精确像素矩形
-            Point topLeftPx = DockGlassBase.PointToScreen(new Point(0, 0));
-            Point bottomRightPx = DockGlassBase.PointToScreen(new Point(w, h));
+            double w = element.ActualWidth;
+            double h = element.ActualHeight;
+            if (w <= 4 || h <= 4)
+                return false;
+
+            Point topLeftPx = element.PointToScreen(new Point(0, 0));
+            Point bottomRightPx = element.PointToScreen(new Point(w, h));
+
+            double pxW = bottomRightPx.X - topLeftPx.X;
+            double pxH = bottomRightPx.Y - topLeftPx.Y;
+            if (pxW < 4 || pxH < 4)
+                return false;
+
+            // 非阻塞通知后台线程更新捕获区域（UI 线程零等待）
+            capture.RequestRegion(
+                (int)Math.Floor(topLeftPx.X),
+                (int)Math.Floor(topLeftPx.Y),
+                (int)Math.Ceiling(pxW),
+                (int)Math.Ceiling(pxH),
+                marginPx,
+                urgentCapture);
+
+            // 若后台已有新帧，立刻上传到 WriteableBitmap
+            if (!capture.TryUploadLatestFrame() || !capture.HasFrame || capture.Bitmap == null)
+                return false;
+
+            if (brush.ImageSource != capture.Bitmap)
+            {
+                brush.ImageSource = capture.Bitmap;
+                brush.Viewbox = new Rect(0, 0, 1, 1);
+            }
+
+            // 每帧 VSync 亚像素 UV 重投影：即使后台线程尚未抓完新一帧，拖动时背景依然 100% 锁死不抽帧
+            if (capture.TryComputePanelUvRect(topLeftPx.X, topLeftPx.Y, pxW, pxH, out Point uvMin, out Point uvMax))
+            {
+                if (Math.Abs(effect.PanelUvMin.X - uvMin.X) > 0.00015 ||
+                    Math.Abs(effect.PanelUvMin.Y - uvMin.Y) > 0.00015)
+                {
+                    effect.PanelUvMin = uvMin;
+                }
+
+                if (Math.Abs(effect.PanelUvMax.X - uvMax.X) > 0.00015 ||
+                    Math.Abs(effect.PanelUvMax.Y - uvMax.Y) > 0.00015)
+                {
+                    effect.PanelUvMax = uvMax;
+                }
+            }
+
+            // 按实际捕获纹理高度换算物理像素模糊半径（Dock 与大展板清晰度与模糊滑块完全一致）
+            double texH = Math.Max(1.0, capture.CurrentFrameInfo.Height);
+            double blurUvY = desiredBlurPx <= 0.05 ? 0.0 : Math.Clamp(desiredBlurPx / texH, 0.0, 0.16);
+            if (Math.Abs(blurUvY - lastBlurUvY) > 0.00005)
+            {
+                effect.BlurRadiusUvY = blurUvY;
+                lastBlurUvY = blurUvY;
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void UpdateWallpaperFallbackBackdrop(
+        FrameworkElement element,
+        ImageBrush brush,
+        LiquidGlassEffect effect,
+        double desiredBlurPx,
+        ref double lastBlurUvY)
+    {
+        if (cachedDesktopWallpaper == null)
+            return;
+
+        try
+        {
+            if (brush.ImageSource != cachedDesktopWallpaper)
+            {
+                brush.ImageSource = cachedDesktopWallpaper;
+                brush.Viewbox = new Rect(0, 0, 1, 1);
+            }
+
+            double w = element.ActualWidth;
+            double h = element.ActualHeight;
+            if (w <= 2 || h <= 2)
+                return;
+
+            Point topLeftPx = element.PointToScreen(new Point(0, 0));
+            Point bottomRightPx = element.PointToScreen(new Point(w, h));
 
             PresentationSource? source = PresentationSource.FromVisual(this);
             double dpiX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
@@ -236,7 +553,6 @@ public partial class MainWindow
             if (screenW <= 1 || screenH <= 1)
                 return;
 
-            // 将壁纸按 Windows 默认 Fill（UniformToFill 居中铺满主屏）映射到屏幕坐标
             double imgW = cachedDesktopWallpaper.PixelWidth;
             double imgH = cachedDesktopWallpaper.PixelHeight;
             if (imgW <= 1 || imgH <= 1)
@@ -248,26 +564,19 @@ public partial class MainWindow
             double offsetX = (screenW - scaledW) * 0.5;
             double offsetY = (screenH - scaledH) * 0.5;
 
-            double u1 = (topLeftPx.X - offsetX) / scaledW;
-            double v1 = (topLeftPx.Y - offsetY) / scaledH;
-            double u2 = (bottomRightPx.X - offsetX) / scaledW;
-            double v2 = (bottomRightPx.Y - offsetY) / scaledH;
+            double u1 = Math.Clamp((topLeftPx.X - offsetX) / scaledW, 0.0, 0.99);
+            double v1 = Math.Clamp((topLeftPx.Y - offsetY) / scaledH, 0.0, 0.99);
+            double u2 = Math.Clamp((bottomRightPx.X - offsetX) / scaledW, u1 + 0.005, 1.0);
+            double v2 = Math.Clamp((bottomRightPx.Y - offsetY) / scaledH, v1 + 0.005, 1.0);
 
-            u1 = Math.Clamp(u1, 0.0, 0.99);
-            v1 = Math.Clamp(v1, 0.0, 0.99);
-            u2 = Math.Clamp(u2, u1 + 0.005, 1.0);
-            v2 = Math.Clamp(v2, v1 + 0.005, 1.0);
+            effect.PanelUvMin = new Point(u1, v1);
+            effect.PanelUvMax = new Point(u2, v2);
 
-            Rect viewbox = new Rect(u1, v1, u2 - u1, v2 - v1);
-
-            if (lastLiquidViewbox.IsEmpty ||
-                Math.Abs(viewbox.X - lastLiquidViewbox.X) > 0.0004 ||
-                Math.Abs(viewbox.Y - lastLiquidViewbox.Y) > 0.0004 ||
-                Math.Abs(viewbox.Width - lastLiquidViewbox.Width) > 0.0004 ||
-                Math.Abs(viewbox.Height - lastLiquidViewbox.Height) > 0.0004)
+            double blurUvY = desiredBlurPx <= 0.05 ? 0.0 : Math.Clamp(desiredBlurPx / scaledH, 0.0, 0.16);
+            if (Math.Abs(blurUvY - lastBlurUvY) > 0.00005)
             {
-                dockWallpaperBackdropBrush.Viewbox = viewbox;
-                lastLiquidViewbox = viewbox;
+                effect.BlurRadiusUvY = blurUvY;
+                lastBlurUvY = blurUvY;
             }
         }
         catch

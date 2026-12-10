@@ -38,6 +38,7 @@ desktop.ini
 # ---- IDE / 编辑器 ----
 .idea/
 .vscode/
+.codegraph/
 
 # ---- Local-only settings / 本地私有配置 ----
 appsettings.local.json

@@ -4068,6 +4068,20 @@ public partial class MainWindow : Window
     private void ApplyLaunchBoardMaterial()
     {
 
+        if(SyncLaunchBoardLiquidGlassMaterial())
+        {
+
+            SetLayerOpacity(LaunchBoardGlassBase, 1.0);
+            SetLayerOpacity(LaunchBoardGlassInnerShadow, 0.0);
+            SetLayerOpacity(LaunchBoardGlassHighlight, 0.0);
+            SetLayerOpacity(LaunchBoardGlassEdge, 0.0);
+            SetLayerOpacity(LaunchBoardGlassInnerLine, 0.0);
+            SetLayerOpacity(LaunchBoardGlassFrost, 0.0);
+            SetLayerOpacity(LaunchBoardGlassFog, 0.0);
+            return;
+
+        }
+
         double alpha =
             launchBoardOpacityValue;
 
