@@ -542,10 +542,6 @@ public partial class MainWindow : Window
     // → 从当前位置接着走，不会跳帧
     // 动画开始前这组值会被写成基值：基值 = From，Stop 之后也不会闪
 
-    private double launchBoardFromScaleX = 1;
-
-    private double launchBoardFromScaleY = 1;
-
     private double launchBoardFromBoardOpacity = 0;
 
     private double launchBoardFromContentOpacity = 1;
@@ -566,11 +562,48 @@ public partial class MainWindow : Window
     private const string LaunchBoardScalePathY =
         "(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)";
 
+    private const string LaunchBoardRotatePath =
+        "(UIElement.RenderTransform).(TransformGroup.Children)[1].(RotateTransform.Angle)";
+
+    private const string LaunchBoardTranslateXPath =
+        "(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.X)";
+
+    private const string LaunchBoardTranslateYPath =
+        "(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.Y)";
+
+    private const string BoardContentScaleXPath =
+        "(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)";
+
+    private const string BoardContentScaleYPath =
+        "(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)";
+
+    private const string BoardContentTranslateYPath =
+        "(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)";
+
+    private const string LaunchBoardClipRectPath =
+        "(UIElement.Clip).(RectangleGeometry.Rect)";
+
+    private const string LaunchBoardClipRadiusXPath =
+        "(UIElement.Clip).(RectangleGeometry.RadiusX)";
+
+    private const string LaunchBoardClipRadiusYPath =
+        "(UIElement.Clip).(RectangleGeometry.RadiusY)";
+
     // 直接属性的路径（容器 / 内容层的 Opacity）
     // 目标就是控件本身，所以路径只有一个属性名
 
     private const string LaunchBoardOpacityPath =
         "Opacity";
+
+    // Clip 展开/收起转场实时字段（支持中途无缝反向打断）
+    private double launchBoardFromTranslateX = 0;
+    private double launchBoardFromTranslateY = 0;
+    private Rect launchBoardFromClipRect = new Rect(0, 0, 900, 650);
+    private double launchBoardFromClipRadius = 36.0;
+    // 九点阵按钮中心在展板局部坐标系中的锚点与水平/垂直偏移（无论 Dock 多长多短均精准对准九点阵中心）
+    private double launchBoardPortalAnchorX = 189.0;
+    private double launchBoardPortalOffsetX = 0.0;
+    private double launchBoardPortalOffsetY = 54.0;
 
     // 打开前的窗口高度
     // 关闭展板时按此还原
@@ -1319,6 +1352,252 @@ public partial class MainWindow : Window
 
     private const uint SWP_NOACTIVATE = 0x0010;
 
+    private const int DWMWA_CLOAK = 13;
+
+    private const uint WS_POPUP_FREEZE = 0x80000000;
+    private const uint WS_EX_TOPMOST_FREEZE = 0x00000008;
+    private const uint WS_EX_TRANSPARENT_FREEZE = 0x00000020;
+    private const uint WS_EX_TOOLWINDOW_FREEZE = 0x00000080;
+    private const uint WS_EX_NOACTIVATE_FREEZE = 0x08000000;
+    private const int SW_SHOWNOACTIVATE_FREEZE = 4;
+    private const int SRCCOPY_FREEZE = 0x00CC0020;
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmSetWindowAttribute")]
+    private static extern int DwmSetWindowAttributeForFreeze(
+        IntPtr hwnd,
+        int attr,
+        ref int attrValue,
+        int attrSize);
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmFlush")]
+    private static extern int DwmFlushForFreeze();
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowRect")]
+    private static extern bool GetWindowRectForFreeze(IntPtr hWnd, out RECT_FREEZE lpRect);
+
+    [DllImport("user32.dll", EntryPoint = "GetDC")]
+    private static extern IntPtr GetDCForFreeze(IntPtr hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "ReleaseDC")]
+    private static extern int ReleaseDCForFreeze(IntPtr hWnd, IntPtr hDC);
+
+    [DllImport("gdi32.dll", EntryPoint = "CreateCompatibleDC")]
+    private static extern IntPtr CreateCompatibleDCForFreeze(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "DeleteDC")]
+    private static extern bool DeleteDCForFreeze(IntPtr hdc);
+
+    [DllImport("gdi32.dll", EntryPoint = "CreateCompatibleBitmap")]
+    private static extern IntPtr CreateCompatibleBitmapForFreeze(IntPtr hdc, int cx, int cy);
+
+    [DllImport("gdi32.dll", EntryPoint = "SelectObject")]
+    private static extern IntPtr SelectObjectForFreeze(IntPtr hdc, IntPtr h);
+
+    [DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+    private static extern bool DeleteObjectForFreeze(IntPtr ho);
+
+    [DllImport("gdi32.dll", EntryPoint = "BitBlt")]
+    private static extern bool BitBltForFreeze(
+        IntPtr hdcDest, int xDest, int yDest, int width, int height,
+        IntPtr hdcSrc, int xSrc, int ySrc, int rop);
+
+    [DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowExForFreeze(
+        uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle,
+        int x, int y, int nWidth, int nHeight,
+        IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
+
+    [DllImport("user32.dll", EntryPoint = "DestroyWindow")]
+    private static extern bool DestroyWindowForFreeze(IntPtr hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "ShowWindow")]
+    private static extern bool ShowWindowForFreeze(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll", EntryPoint = "UpdateWindow")]
+    private static extern bool UpdateWindowForFreeze(IntPtr hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessageForFreeze(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandleForFreeze(string? lpModuleName);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT_FREEZE { public int Left, Top, Right, Bottom; }
+
+    private IntPtr _dockFreezeOverlayHwnd = IntPtr.Zero;
+    private IntPtr _dockFreezeBitmap = IntPtr.Zero;
+    private int _dockFreezeGeneration;
+
+    private void ClearDockFreezeOverlay(IntPtr mainHwnd)
+    {
+        if (mainHwnd != IntPtr.Zero)
+        {
+            int zero = 0;
+            try { DwmSetWindowAttributeForFreeze(mainHwnd, DWMWA_CLOAK, ref zero, sizeof(int)); } catch { }
+        }
+
+        if (_dockFreezeOverlayHwnd != IntPtr.Zero)
+        {
+            try { DestroyWindowForFreeze(_dockFreezeOverlayHwnd); } catch { }
+            _dockFreezeOverlayHwnd = IntPtr.Zero;
+        }
+
+        if (_dockFreezeBitmap != IntPtr.Zero)
+        {
+            try { DeleteObjectForFreeze(_dockFreezeBitmap); } catch { }
+            _dockFreezeBitmap = IntPtr.Zero;
+        }
+    }
+
+    /// <summary>
+    /// 零闪烁窗口尺寸切换：
+    /// 1) 截取当前屏幕上 Dock 位置的 1:1 像素替身并原地盖住；
+    /// 2) 用 DWMWA_CLOAK 隐身主窗口，执行 SetWindowPos 改高/缩回（彻底杜绝旧位图闪跳到上方）；
+    /// 3) 等 WPF 完成新布局的 1 帧真实渲染并提交给 DWM 后，原子 Uncloak 并撤掉替身，原位置 Dock 纹丝不动零闪烁。
+    /// </summary>
+    private void ExecuteWithZeroFlickerWindowResize(Action resizeAndLayout, Action? afterReady = null)
+    {
+        IntPtr mainHwnd = GetWindowHandle();
+        int gen = ++_dockFreezeGeneration;
+
+        if (mainHwnd == IntPtr.Zero || !GetWindowRectForFreeze(mainHwnd, out RECT_FREEZE r))
+        {
+            resizeAndLayout();
+            afterReady?.Invoke();
+            return;
+        }
+
+        int w = r.Right - r.Left;
+        int h = r.Bottom - r.Top;
+        if (w <= 2 || h <= 2)
+        {
+            resizeAndLayout();
+            afterReady?.Invoke();
+            return;
+        }
+
+        ClearDockFreezeOverlay(mainHwnd);
+
+        bool overlayActive = false;
+        IntPtr screenDc = GetDCForFreeze(IntPtr.Zero);
+        if (screenDc != IntPtr.Zero)
+        {
+            IntPtr memDc = IntPtr.Zero;
+            IntPtr oldBmp = IntPtr.Zero;
+            try
+            {
+                memDc = CreateCompatibleDCForFreeze(screenDc);
+                _dockFreezeBitmap = CreateCompatibleBitmapForFreeze(screenDc, w, h);
+                if (memDc != IntPtr.Zero && _dockFreezeBitmap != IntPtr.Zero)
+                {
+                    oldBmp = SelectObjectForFreeze(memDc, _dockFreezeBitmap);
+                    if (BitBltForFreeze(memDc, 0, 0, w, h, screenDc, r.Left, r.Top, SRCCOPY_FREEZE))
+                    {
+                        SelectObjectForFreeze(memDc, oldBmp);
+                        oldBmp = IntPtr.Zero;
+
+                        // SS_BITMAP (0x0E) Static 窗口：直接 1:1 渲染截好的屏幕位图，零边框、鼠标穿透、不抢焦点
+                        _dockFreezeOverlayHwnd = CreateWindowExForFreeze(
+                            WS_EX_TOPMOST_FREEZE | WS_EX_TOOLWINDOW_FREEZE | WS_EX_TRANSPARENT_FREEZE | WS_EX_NOACTIVATE_FREEZE,
+                            "Static",
+                            string.Empty,
+                            WS_POPUP_FREEZE | 0x0000000E,
+                            r.Left, r.Top, w, h,
+                            IntPtr.Zero, IntPtr.Zero, GetModuleHandleForFreeze(null), IntPtr.Zero);
+
+                        if (_dockFreezeOverlayHwnd != IntPtr.Zero)
+                        {
+                            // 彻底关闭 Win11 窗口淡入/淡出过渡动画，防止替身出现和销毁时原地闪烁
+                            const int DWMWA_TRANSITIONS_FORCEDISABLED_FREEZE = 3;
+                            const int DWMWA_EXCLUDED_FROM_PEEK_FREEZE = 12;
+                            int disableAnim = 1;
+                            DwmSetWindowAttributeForFreeze(_dockFreezeOverlayHwnd, DWMWA_TRANSITIONS_FORCEDISABLED_FREEZE, ref disableAnim, sizeof(int));
+                            DwmSetWindowAttributeForFreeze(_dockFreezeOverlayHwnd, DWMWA_EXCLUDED_FROM_PEEK_FREEZE, ref disableAnim, sizeof(int));
+
+                            const uint STM_SETIMAGE = 0x0172;
+                            SendMessageForFreeze(_dockFreezeOverlayHwnd, STM_SETIMAGE, IntPtr.Zero, _dockFreezeBitmap);
+                            ShowWindowForFreeze(_dockFreezeOverlayHwnd, SW_SHOWNOACTIVATE_FREEZE);
+                            UpdateWindowForFreeze(_dockFreezeOverlayHwnd);
+                            DwmFlushForFreeze();
+
+                            int one = 1;
+                            DwmSetWindowAttributeForFreeze(mainHwnd, DWMWA_CLOAK, ref one, sizeof(int));
+                            overlayActive = true;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                ClearDockFreezeOverlay(mainHwnd);
+                overlayActive = false;
+            }
+            finally
+            {
+                if (memDc != IntPtr.Zero)
+                {
+                    if (oldBmp != IntPtr.Zero) SelectObjectForFreeze(memDc, oldBmp);
+                    DeleteDCForFreeze(memDc);
+                }
+                ReleaseDCForFreeze(IntPtr.Zero, screenDc);
+            }
+        }
+
+        try
+        {
+            resizeAndLayout();
+        }
+        catch
+        {
+            ClearDockFreezeOverlay(mainHwnd);
+            throw;
+        }
+
+        if (!overlayActive)
+        {
+            afterReady?.Invoke();
+            return;
+        }
+
+        // 等待 WPF 渲染管线（含 LiquidGlass ShaderEffect）将新窗口尺寸的完整首帧提交给 DWM
+        int framesLeft = 3;
+        EventHandler? onRender = null;
+        onRender = (s, e) =>
+        {
+            if (gen != _dockFreezeGeneration)
+            {
+                CompositionTarget.Rendering -= onRender;
+                return;
+            }
+
+            if (--framesLeft > 0)
+                return;
+
+            CompositionTarget.Rendering -= onRender;
+
+            int zero = 0;
+            try { DwmSetWindowAttributeForFreeze(mainHwnd, DWMWA_CLOAK, ref zero, sizeof(int)); } catch { }
+            try { DwmFlushForFreeze(); } catch { }
+
+            if (_dockFreezeOverlayHwnd != IntPtr.Zero)
+            {
+                try { DestroyWindowForFreeze(_dockFreezeOverlayHwnd); } catch { }
+                _dockFreezeOverlayHwnd = IntPtr.Zero;
+            }
+
+            if (_dockFreezeBitmap != IntPtr.Zero)
+            {
+                try { DeleteObjectForFreeze(_dockFreezeBitmap); } catch { }
+                _dockFreezeBitmap = IntPtr.Zero;
+            }
+
+            afterReady?.Invoke();
+        };
+
+        CompositionTarget.Rendering += onRender;
+    }
+
     [DllImport(
         "user32.dll")]
     private static extern bool SetWindowPos(
@@ -1538,7 +1817,8 @@ public partial class MainWindow : Window
         double left,
         double top,
         double width,
-        double height)
+        double height,
+        bool suppressIntermediateRedraw = false)
     {
 
         if(double.IsNaN(left) ||
@@ -1577,6 +1857,10 @@ public partial class MainWindow : Window
         Point parentOrigin =
             GetParentClientOrigin();
 
+        uint swpFlags =
+            SWP_NOZORDER |
+            SWP_NOACTIVATE;
+
         bool moved =
             SetWindowPos(
                 handle,
@@ -1591,8 +1875,7 @@ public partial class MainWindow : Window
                     size.X),
                 (int)Math.Round(
                     size.Y),
-                SWP_NOZORDER |
-                SWP_NOACTIVATE);
+                swpFlags);
 
         // 物理矩形写完之后
         // 把真实几何值同步回 WPF 自己的属性
@@ -2091,6 +2374,19 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
+        if(dockDragSuppressClick)
+        {
+
+            dockDragSuppressClick = false;
+
+            return;
+
+        }
+
+        if(isCollapsed ||
+           isCollapseAnimating)
+            return;
+
         // 展板会在 SetCollapsed 里立即收起
         // 避免展板高度被记进 dockWindowHeight
 
@@ -2158,6 +2454,13 @@ public partial class MainWindow : Window
 
             lastLogoClickPoint =
                 new Point(-9999, -9999);
+
+            // 双击第二下是在 MouseLeftButtonDown 触发的：
+            // 立即取消拖动武装并吞掉随后紧跟的 MouseLeftButtonUp，
+            // 防止展开后落到指针正下方的图标 / 按钮被这次松手误触发。
+            dockDragArmed = false;
+
+            dockDragSuppressClick = true;
 
             SetCollapsed(false);
 
@@ -5425,113 +5728,70 @@ public partial class MainWindow : Window
             launchBoardBaseHeight =
                 CaptureWindowHeight();
 
-        // 3. 窗口一次性加高加宽
-        //    动画期间窗口不再变化，避免逐帧闪烁
-        //    多出来的是透明区域，肉眼看不到窗口变大
+        // 3. 零闪烁扩大窗口并起跑展开动画：
+        //    先用原位置 1:1 像素替身稳稳盖住 Dock，主窗口 DWMWA_CLOAK 隐身后扩高，
+        //    待 WPF 把新窗口底部 Dock 渲染就位后原子 Uncloak + 撤掉替身并立刻启动 Clip 展开动画。
+        //    彻底根治：1) 展开时 Dock 闪跳到上方 1 帧；2) 原位置 Dock 闪烁一下。
 
-        GrowWindowForLaunchBoard(
-            launchBoardWidth,
-            launchBoardHeight);
+        ExecuteWithZeroFlickerWindowResize(
+            () =>
+            {
+                GrowWindowForLaunchBoard(
+                    launchBoardWidth,
+                    launchBoardHeight);
 
-        // 4. 先把上一轮的实时值读出来
-        //    中途反向（收起没跑完又点了一次）要接着当前位置走，不能跳
-        //    必须在 Stop 之前读：Stop 之后属性就回到基值了
+                // 4. 先把上一轮的实时值读出来
+                CaptureLaunchBoardTransitionValues();
 
-        CaptureLaunchBoardTransitionValues();
+                // 5. 停掉上一轮残留动画
+                StopLaunchBoardStoryboard();
 
-        // 5. 停掉上一轮残留动画
-        //    否则两条动画会抢同一个属性
+                // 6. 基值先落到最终尺寸
+                LaunchBoard.Width =
+                    launchBoardWidth;
 
-        StopLaunchBoardStoryboard();
+                LaunchBoard.Height =
+                    launchBoardHeight;
 
-        // 6. 基值先落到最终尺寸
-        //    动画结束（HoldEnd）后就停在这里
-        //    透明度先写成"当前实时值"：
-        //    全新打开 = 0（第一帧还没亮），中途反向 = 面板当下的亮度，接得上不闪
-        //    变换基值留给第 8 步统一写（要用刚量到的锚点）
+                LaunchBoard.Opacity =
+                    launchBoardFromBoardOpacity;
 
-        LaunchBoard.Width =
-            launchBoardWidth;
+                LaunchBoard.Visibility =
+                    Visibility.Visible;
 
-        LaunchBoard.Height =
-            launchBoardHeight;
+                // 立刻把布局跑一遍，让 Dock 在新窗口底边就位，同时让展板与九点阵坐标完全准确
+                RootGrid.UpdateLayout();
 
-        LaunchBoard.Opacity =
-            launchBoardFromBoardOpacity;
+                BoardScroll.ScrollToTop();
+                UpdateBoardPaging();
 
-        LaunchBoard.Visibility =
-            Visibility.Visible;
+                // 7. 测量九点阵按钮中心相对展板的真实精确坐标（适配任意伸缩长度的 Dock）
+                UpdateLaunchBoardTransitionAnchor();
 
-        // 窗口矩形与展板的基值、可见性都写完了
-        // 立刻把布局跑一遍
-        // 让"新窗口 + 展板已就位"的第一帧先准备好
-        // 系统就没机会先把上一帧的 Dock 拉伸一下
-        // 那个拉伸就是看到的闪
+                // 8. 摆好本次转场的起点（小团藏在九点阵按钮正中心）
+                PrepareLaunchBoardTransitionBases(
+                    true);
+            },
+            () =>
+            {
+                // 若等待那 1 帧期间用户已经取消打开，不再起跑展开动画
+                if(!isLaunchBoardOpen)
+                    return;
 
-        RootGrid.UpdateLayout();
+                launchBoardStoryboard =
+                    BuildLaunchBoardStoryboard(
+                        true);
 
-        // 每次打开都从第一页开始
-        // 免得上次滚到一半的偏移留着
+                isLaunchBoardTransitionRunning =
+                    true;
 
-        BoardScroll.ScrollToTop();
+                launchBoardStoryboard.Completed +=
+                    LaunchBoardOpen_Completed;
 
-        // 布局跑完，ScrollViewer 的视口有值了
-        // 这时算前两页的容量最准
-
-        UpdateBoardPaging();
-
-        // 7. 转场锚点：
-        //    RenderTransformOrigin = (0.21, 1)：九点阵那一列 + 展板下边缘
-        //    缩放中心就落在九点阵上 → 展板在原地放大，看起来就是从九点阵挤出来
-        //    小点比例现场量一遍，只用于兜底与调试输出
-        //    布局已经跑完了，这一刻量出来的九点阵位置最准
-        //    量不到就退回写死的兜底值，绝不会算歪
-
-        UpdateLaunchBoardTransitionAnchor();
-
-        // 8. 摆好本次转场的起点（= 每条动画 0s 关键帧的值，同时也是基值）
-        //    全新打开：九点阵上那个小点（0.1 / 0.01）
-        //    中途反向：从当前实时值接着走
-        //    必须放在锚点测量之后
-
-        PrepareLaunchBoardTransitionBases(
-            true);
-
-        // 9. 从九点阵"挤出"：一条 Storyboard 同时驱动四条关键帧动画
-        //    ① 容器 Opacity：0 → 1（0 → 0.25s，第一帧就能看见那个小点）
-        //    ② ScaleY：0.01 → 1（0 → 0.25s 竖着拉长成一条窄而高的柱）
-        //    ③ ScaleX：0.1 → 1（0.25s → 0.5s 向左右鼓开成完整面板）
-        //    ④ 内容层 Opacity：0 → 1（0.3s 之后才淡入图标与文字）
-        //    总计 500ms：拉长段（①②）CubicEase(EaseOut)，
-        //    鼓开段（③）BackEase(EaseOut) 收尾时轻轻回弹一下
-        //    没有平移动画：容器一动不动，缩放原点就压在九点阵上
-        //    只动展板最外层容器 + 内容层透明度，内部图标一个都不缩放
-
-        launchBoardStoryboard =
-            BuildLaunchBoardStoryboard(
-                true);
-
-        // 转场即将开始：标记"正在跑"
-        // 中途再点一次九点阵时，那边就能识别出这是"中途反向"
-        // （全新打开时这个标记是 false，起点才会落在九点阵那根细线上）
-
-        isLaunchBoardTransitionRunning =
-            true;
-
-        // 展开播完：基值归位成"完整展板" + 清标记
-        // 中途被收起打断时 Stop() 不会触发 Completed，那一轮由收起那边收尾
-
-        launchBoardStoryboard.Completed +=
-            LaunchBoardOpen_Completed;
-
-        // Begin(this, true)：
-        //   this → 指定宿主对象（窗口），Storyboard 才拿得到名域
-        //   true → 可控，收起 / 中断时可以用 Stop(this) 干净收回
-        // 对应的停止在 StopLaunchBoardStoryboard()
-
-        launchBoardStoryboard.Begin(
-            this,
-            true);
+                launchBoardStoryboard.Begin(
+                    this,
+                    true);
+            });
 
     }
 
@@ -5649,35 +5909,45 @@ public partial class MainWindow : Window
                         LaunchBoardTranslateFallbackX,
                         LaunchBoardTranslateFallbackY);
 
-            // 4) 锚点 X = 九点阵中心在展板宽度上的比例
-            //    推导：偏移量 = 九点阵中心 - 展板中心，而展板中心本身在 0.5 处，
-            //          所以 比例 = 0.5 + 偏移X / 展板宽度
-            //    展板 800、Dock 560 时 ≈ 0.5 - 231 / 800 ≈ 0.21（正数）
-            //    算出来明显不合理（跑到展板外面太远）就退回兜底常数
+            // 4) 无论 Dock 根据应用数量自动伸缩成多宽或多窄，
+            //    都精确计算九点阵按钮中心在展板局部坐标系中的真实位置：
+            //    - 如果九点阵在展板宽度范围内：Clip 小团直接落在九点阵正上方，launchBoardPortalOffsetX = 0
+            //    - 如果 Dock 比展板更宽（九点阵在展板左边缘外侧）：Clip 小团紧贴展板左沿，
+            //      差值通过 BoardTranslate.X 精确水平补偿到九点阵正中心，飞出时边向右上方飞边铺平！
 
-            double originX =
-                LaunchBoardOriginFixedX;
+            const double bundleHalf = 18.0;
+            double rawAnchorX;
 
-            if(measured.HasValue &&
-               realWidth > 0)
+            if(measured.HasValue && realWidth > 0)
             {
-                double candidate =
-                    0.5 +
-                    launchBoardTransitionOffset.X / realWidth;
-
-                if(!double.IsNaN(candidate) &&
-                   !double.IsInfinity(candidate) &&
-                   candidate >= -0.05 &&
-                   candidate <= 0.6)
-                    originX = candidate;
+                rawAnchorX = realWidth * 0.5 + launchBoardTransitionOffset.X;
+            }
+            else
+            {
+                // 兜底也按 Dock 实际宽度推算最左侧九点阵位置，不再写死 0.21
+                double dockW = DockBody != null && DockBody.ActualWidth > 0 ? DockBody.ActualWidth : dockWidthTarget;
+                rawAnchorX = realWidth * 0.5 - dockW * 0.5 + 34.0;
             }
 
-            // 5) 写锚点：X = 九点阵那一列，Y = 展板下边缘
+            double clampedAnchorX = Math.Clamp(rawAnchorX, bundleHalf, Math.Max(bundleHalf, realWidth - bundleHalf));
+            launchBoardPortalAnchorX = clampedAnchorX;
+            launchBoardPortalOffsetX = rawAnchorX - clampedAnchorX;
+
+            double originX = realWidth > 0
+                ? Math.Clamp(clampedAnchorX / realWidth, 0.0, 1.0)
+                : LaunchBoardOriginFixedX;
 
             LaunchBoard.RenderTransformOrigin =
                 new Point(
                     originX,
                     LaunchBoardOriginFixedY);
+
+            if(measured.HasValue && realHeight > 0)
+            {
+                double portalY = launchBoardTransitionOffset.Y - realHeight * 0.5;
+                if(!double.IsNaN(portalY) && !double.IsInfinity(portalY))
+                    launchBoardPortalOffsetY = Math.Clamp(portalY, 24.0, 140.0);
+            }
 
             // 6) 打印现场量到的真实值
             //    想手工微调就把这里打印的 X 填进 LaunchBoardOriginFixedX（Y 固定 1）
@@ -5962,15 +6232,15 @@ public partial class MainWindow : Window
         // 每次都会被系统重绘一帧，看起来就是闪两下
         // 底边与中心都锁住，Dock 不会移位
 
-        SetWindowBoundsKeepingBottom(
-            dockWidth,
-            targetHeight);
+        ExecuteWithZeroFlickerWindowResize(
+            () =>
+            {
+                SetWindowBoundsKeepingBottom(
+                    dockWidth,
+                    targetHeight);
 
-        // 窗口矩形刚写完，立刻把布局跑一遍
-        // 这一帧就是"新窗口 + Dock 就位"的完整画面
-        // 不会先闪一帧旧的
-
-        RootGrid.UpdateLayout();
+                RootGrid.UpdateLayout();
+            });
 
         launchBoardBaseHeight =
             0;
@@ -6153,7 +6423,8 @@ public partial class MainWindow : Window
             newLeft,
             newTop,
             newWidth,
-            newHeight);
+            newHeight,
+            suppressIntermediateRedraw: true);
 
     }
 
@@ -6172,186 +6443,233 @@ public partial class MainWindow : Window
     // 展板内部的图标控件一个都不缩放
     // ==========================
 
+    private Rect GetLaunchBoardCompressedClipRect(double realWidth, double realHeight)
+    {
+        const double bundleW = 36.0;
+        const double bundleH = 36.0;
+        double left = Math.Clamp(launchBoardPortalAnchorX - bundleW * 0.5, 0.0, Math.Max(0.0, realWidth - bundleW));
+        double top = Math.Max(0.0, realHeight - bundleH);
+        return new Rect(left, top, Math.Min(bundleW, realWidth), Math.Min(bundleH, realHeight));
+    }
+
     private Storyboard BuildLaunchBoardStoryboard(
         bool opening)
     {
+        Storyboard storyboard = new Storyboard();
 
-        Storyboard storyboard =
-            new Storyboard();
+        // 严格对齐参考视频 aerodock-panel-unfold.mp4：
+        // - 全程使用 LaunchBoard.Clip (RectangleGeometry) 裁剪露出 + BoardTranslate.Y 位移；
+        // - ScaleX / ScaleY / Rotate 全程保持 1 / 1 / 0，内部图标与文字 100% 保持正常大小，绝不压扁拉长；
+        // - 动画原点精确锁定在九点阵按钮中心（Dock 最左侧按钮）；
+        // - 展开 480ms（CubicEase EaseOut，丝滑无回弹）：压缩团从九点阵顶部小口挤出、边飞边展开铺平；
+        // - 收起 420ms（完全反向，无回弹）：先卷成一团，再从小口吸回九点阵里。
 
-        // 打开：整块容器从九点阵那个小点挤出、鼓开（位置一帧都不动）
-        // 收起：完全反向（先收窄成柱 → 再缩回小点 → 最后淡出）
-        //
-        // 关键修正：动画要作用在"展板容器这个 FrameworkElement"上，
-        // 用间接属性路径穿过它的 RenderTransform 落到子变换：
-        //     (UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)
-        //     (UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)
-        // 官方规则：Storyboard 能动画的对象，必须是 FrameworkElement /
-        // FrameworkContentElement，或者被用来设置它们的属性；
-        // 要动画 ScaleTransform / TranslateTransform 这类 Freezable，
-        // 就必须这样“间接定位”。
-        // 之前直接 Storyboard.SetTarget(动画, BoardScale)
-        // 就是动画在跑、画面上却没有任何缩放的原因（只有 Opacity 生效）。
-        //
-        // 展板本身的宽高从头到尾都等于最终尺寸
-        // → 内部图标的大小与布局一帧都不会重排，画面不发涩
-        // → 图标悬停放大用的是它自己的 ScaleTransform，完全不受影响
-        //
-        // 旧的“长条长大板”尺寸动画（Width / Height）已停用：
-        // 它会在动画期间不停改变 ScrollViewer 视口
-        // 图标跟着重排，看着就生硬
+        double realW = LaunchBoard.ActualWidth > 0 ? LaunchBoard.ActualWidth : launchBoardWidth;
+        double realH = LaunchBoard.ActualHeight > 0 ? LaunchBoard.ActualHeight : launchBoardHeight;
+        Rect fullRect = new Rect(0, 0, realW, realH);
+        Rect bundleRect = GetLaunchBoardCompressedClipRect(realW, realH);
+        double portalX = launchBoardPortalOffsetX;
+        double portalY = launchBoardPortalOffsetY;
 
-        // 两个关键帧时刻
-        //   打开：0 → 0.25s 竖向拉长，0.25s → 0.5s 横向鼓开（BackEase 弹簧回弹）
-        //   收起：完全反向，0 → 0.25s 横向收窄，0.25s → 0.5s 竖向缩回
-        // 中间那个关键帧的时刻：打开取 columnTime，收起取 shrinkTime
+        if (opening)
+        {
+            TimeSpan openDuration = TimeSpan.FromMilliseconds(560);
+            var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
 
-        TimeSpan columnTime =
-            TimeSpan.FromMilliseconds(
-                LaunchBoardTransitionDuration *
-                LaunchBoardColumnRatio);
+            // ① Clip Rect：从九点阵中心压缩小团(36×36)丝滑展开铺平到完整展板
+            var clipRectAnim = new RectAnimation
+            {
+                From = launchBoardFromClipRect,
+                To = fullRect,
+                Duration = new Duration(openDuration),
+                EasingFunction = easeOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(clipRectAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(clipRectAnim, new PropertyPath(LaunchBoardClipRectPath));
+            storyboard.Children.Add(clipRectAnim);
 
-        TimeSpan totalTime =
-            TimeSpan.FromMilliseconds(
-                LaunchBoardTransitionDuration);
+            // ② Clip 圆角：从圆润小团(18)平滑过渡到展板圆角(36)
+            var radXAnim = new DoubleAnimation
+            {
+                From = launchBoardFromClipRadius,
+                To = 36.0,
+                Duration = new Duration(openDuration),
+                EasingFunction = easeOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(radXAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(radXAnim, new PropertyPath(LaunchBoardClipRadiusXPath));
+            storyboard.Children.Add(radXAnim);
 
-        TimeSpan shrinkTime =
-            totalTime -
-            columnTime;
+            var radYAnim = new DoubleAnimation
+            {
+                From = launchBoardFromClipRadius,
+                To = 36.0,
+                Duration = new Duration(openDuration),
+                EasingFunction = easeOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(radYAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(radYAnim, new PropertyPath(LaunchBoardClipRadiusYPath));
+            storyboard.Children.Add(radYAnim);
 
-        TimeSpan midTime =
-            opening
-            ? columnTime
-            : shrinkTime;
+            // ③ TranslateX & TranslateY：从九点阵按钮正中心(portalX, +portalY)飞出至展板原位(0, 0)
+            var transXAnim = new DoubleAnimation
+            {
+                From = launchBoardFromTranslateX,
+                To = 0.0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(520)),
+                EasingFunction = easeOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(transXAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(transXAnim, new PropertyPath(LaunchBoardTranslateXPath));
+            storyboard.Children.Add(transXAnim);
 
-        // 内容层（图标 / 文字）的关键帧时刻
-        //   打开：0.3s → 0.5s 淡入（展板够宽了才显示图标，避免被挤扁）
-        //   收起：0 → 0.1s 淡出（一开始就把内容清掉）
+            var transYAnim = new DoubleAnimation
+            {
+                From = launchBoardFromTranslateY,
+                To = 0.0,
+                Duration = new Duration(TimeSpan.FromMilliseconds(520)),
+                EasingFunction = easeOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(transYAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(transYAnim, new PropertyPath(LaunchBoardTranslateYPath));
+            storyboard.Children.Add(transYAnim);
 
-        TimeSpan contentMidTime =
-            opening
-            ? TimeSpan.FromMilliseconds(
-                LaunchBoardTransitionDuration *
-                LaunchBoardContentFadeInRatio)
-            : TimeSpan.FromMilliseconds(
-                LaunchBoardTransitionDuration *
-                LaunchBoardContentFadeOutRatio);
+            // ④ 容器透明度：开口前 110ms 快速清晰现身
+            var boardOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            boardOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            boardOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), easeOut));
+            boardOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(openDuration)));
+            Storyboard.SetTarget(boardOpAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(boardOpAnim, new PropertyPath(LaunchBoardOpacityPath));
+            storyboard.Children.Add(boardOpAnim);
 
-        // ==========================
-        // 关键帧的起点 / 终点
-        // 起点（0s）全部来自 launchBoardFrom*
-        //   → 由 PrepareLaunchBoardTransitionBases() 在动画开始前摆好
-        //     全新打开 = 写死的小点；中途反向 = 当前正在显示的实时值
-        // 终点：
-        //   打开 = 完整展板（缩放 1 / 不透明）
-        //   收起 = 九点阵上那个小点（读数见 LaunchBoardExtrudeStart* 常数）
-        // 【平移已经全部删除】：这里不再有 TranslateX / TranslateY
-        // ==========================
+            // ⑤ 内容层透明度：刚钻出小口就清晰露出正常大小的图标，绝不缩放变形
+            var contentOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromContentOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            contentOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(210)), easeOut));
+            contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(openDuration)));
+            Storyboard.SetTarget(contentOpAnim, BoardContentLayer);
+            Storyboard.SetTargetProperty(contentOpAnim, new PropertyPath(LaunchBoardOpacityPath));
+            storyboard.Children.Add(contentOpAnim);
+        }
+        else
+        {
+            TimeSpan closeDuration = TimeSpan.FromMilliseconds(480);
+            var easeInOut = new CubicEase { EasingMode = EasingMode.EaseInOut };
+            var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
 
-        double fromScaleX =
-            launchBoardFromScaleX;
+            // ① Clip Rect：从完整展板卷缩聚拢成九点阵上方的小团(36×36)
+            var clipRectAnim = new RectAnimation
+            {
+                From = launchBoardFromClipRect,
+                To = bundleRect,
+                Duration = new Duration(closeDuration),
+                EasingFunction = easeInOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(clipRectAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(clipRectAnim, new PropertyPath(LaunchBoardClipRectPath));
+            storyboard.Children.Add(clipRectAnim);
 
-        double fromScaleY =
-            launchBoardFromScaleY;
+            // ② Clip 圆角：36 → 18
+            var radXAnim = new DoubleAnimation
+            {
+                From = launchBoardFromClipRadius,
+                To = 18.0,
+                Duration = new Duration(closeDuration),
+                EasingFunction = easeInOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(radXAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(radXAnim, new PropertyPath(LaunchBoardClipRadiusXPath));
+            storyboard.Children.Add(radXAnim);
 
-        double fromBoardOpacity =
-            launchBoardFromBoardOpacity;
+            var radYAnim = new DoubleAnimation
+            {
+                From = launchBoardFromClipRadius,
+                To = 18.0,
+                Duration = new Duration(closeDuration),
+                EasingFunction = easeInOut,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(radYAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(radYAnim, new PropertyPath(LaunchBoardClipRadiusYPath));
+            storyboard.Children.Add(radYAnim);
 
-        double fromContentOpacity =
-            launchBoardFromContentOpacity;
+            // ③ TranslateX & TranslateY：先在上方卷成一团，再顺势加速从小口吸回九点阵正中心
+            var transXAnim = new DoubleAnimation
+            {
+                From = launchBoardFromTranslateX,
+                To = portalX,
+                Duration = new Duration(closeDuration),
+                EasingFunction = easeIn,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(transXAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(transXAnim, new PropertyPath(LaunchBoardTranslateXPath));
+            storyboard.Children.Add(transXAnim);
 
-        double endScaleX =
-        opening
-        ? 1
-        : LaunchBoardExtrudeStartScaleX;
+            var transYAnim = new DoubleAnimation
+            {
+                From = launchBoardFromTranslateY,
+                To = portalY,
+                Duration = new Duration(closeDuration),
+                EasingFunction = easeIn,
+                FillBehavior = FillBehavior.HoldEnd
+            };
+            Storyboard.SetTarget(transYAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(transYAnim, new PropertyPath(LaunchBoardTranslateYPath));
+            storyboard.Children.Add(transYAnim);
 
-        double endScaleY =
-        opening
-        ? 1
-        : LaunchBoardExtrudeStartScaleY;
+            // ④ 容器透明度：卷缩钻入小口全程可见，最后 120ms 彻底吸进九点阵内部消失
+            var boardOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            boardOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            boardOpAnim.KeyFrames.Add(new LinearDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360))));
+            boardOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(closeDuration), easeIn));
+            Storyboard.SetTarget(boardOpAnim, LaunchBoard);
+            Storyboard.SetTargetProperty(boardOpAnim, new PropertyPath(LaunchBoardOpacityPath));
+            storyboard.Children.Add(boardOpAnim);
 
-        double endBoardOpacity =
-        opening ? 1 : 0;
-
-        double endContentOpacity =
-        opening ? 1 : 0;
-
-        // ==========================
-        // ① 竖向缩放 ScaleY：拉长 / 缩回
-        //   打开：0.01 → 1（0 → 0.25s 这一段横向只有 0.1 宽，所以是"一根柱"）
-        //         0.25s → 0.5s 一直保持 1
-        //   收起：1 一直保持到 0.25s，最后 0.25s → 0.5s 缩回 0.01
-        //   竖向不开弹簧：它会缩到 0.01，回弹越过 0 就成了负缩放
-        // ==========================
-
-        storyboard.Children.Add(
-            CreateLaunchBoardKeyFrames(
-                LaunchBoard,
-                LaunchBoardScalePathY,
-                fromScaleY,
-                midTime,
-                1,
-                totalTime,
-                endScaleY,
-                false));
-
-        // ==========================
-        // ② 横向缩放 ScaleX：鼓开 / 收窄（这一段带弹簧回弹）
-        //   打开：0 → 0.25s 一直保持 0.1（还是那根窄柱），
-        //         0.25s → 0.5s 鼓开到 1，BackEase(EaseOut) 收尾时轻轻过一下终点
-        //   收起：0 → 0.25s 收窄成 0.1，之后保持（这一段 CubicEase，弹簧只给打开的鼓开段）
-        // 【原来的 ③ 平移 X / ④ 平移 Y 已彻底删除】
-        //   容器位置必须永远居中不动，"从九点阵挤出来"全靠缩放原点
-        // ==========================
-
-        storyboard.Children.Add(
-            CreateLaunchBoardKeyFrames(
-                LaunchBoard,
-                LaunchBoardScalePathX,
-                fromScaleX,
-                midTime,
-                LaunchBoardExtrudeStartScaleX,
-                totalTime,
-                endScaleX,
-                true));
-
-        // ==========================
-        // ③ 容器透明度（只有透明度，不参与缩放）
-        //   打开：0 → 1（0 → 0.25s，第一帧就能看见那个小点，不做等待）
-        //   收起：1 保持到 0.25s，最后 0.25s → 0.5s 淡出，融进九点阵
-        // ==========================
-
-        storyboard.Children.Add(
-            CreateLaunchBoardKeyFrames(
-                LaunchBoard,
-                LaunchBoardOpacityPath,
-                fromBoardOpacity,
-                midTime,
-                1,
-                totalTime,
-                endBoardOpacity,
-                false));
-
-        // ==========================
-        // ④ 内容层（图标 / 文字）透明度
-        //   打开：0.3s → 0.5s 淡入（展板够宽了才显示图标，避免被挤扁）
-        //   收起：0 → 0.1s 淡出（一开始就把内容清掉）
-        //   内容层永远只改 Opacity，不缩放 → 图标大小一个像素都不变
-        // ==========================
-
-        storyboard.Children.Add(
-            CreateLaunchBoardKeyFrames(
-                BoardContentLayer,
-                LaunchBoardOpacityPath,
-                fromContentOpacity,
-                contentMidTime,
-                0,
-                totalTime,
-                endContentOpacity,
-                false));
+            // ⑤ 内容层透明度：卷缩成小团时依然可见正常大小图标（与参考视频一致），入洞前淡出
+            var contentOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
+            contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromContentOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            contentOpAnim.KeyFrames.Add(new LinearDoubleKeyFrame(launchBoardFromContentOpacity, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(310))));
+            contentOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(440)), easeIn));
+            contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(closeDuration)));
+            Storyboard.SetTarget(contentOpAnim, BoardContentLayer);
+            Storyboard.SetTargetProperty(contentOpAnim, new PropertyPath(LaunchBoardOpacityPath));
+            storyboard.Children.Add(contentOpAnim);
+        }
 
         return storyboard;
+    }
 
+    private static DoubleAnimationUsingKeyFrames CreateSplineKeyFrames(
+        DependencyObject target,
+        string propertyPath,
+        double startValue,
+        (double ms, double val, KeySpline spline)[] frames)
+    {
+        var anim = new DoubleAnimationUsingKeyFrames
+        {
+            FillBehavior = FillBehavior.HoldEnd
+        };
+
+        anim.KeyFrames.Add(new DiscreteDoubleKeyFrame(startValue, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+
+        foreach (var (ms, val, spline) in frames)
+        {
+            anim.KeyFrames.Add(new SplineDoubleKeyFrame(val, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)), spline));
+        }
+
+        Storyboard.SetTarget(anim, target);
+        Storyboard.SetTargetProperty(anim, new PropertyPath(propertyPath));
+        return anim;
     }
 
     // ==========================
@@ -6618,24 +6936,23 @@ public partial class MainWindow : Window
         try
         {
 
-            if(BoardScale != null)
+            if(BoardTranslate != null)
             {
+                launchBoardFromTranslateX = BoardTranslate.X;
+                launchBoardFromTranslateY = BoardTranslate.Y;
+            }
 
-                launchBoardFromScaleX =
-                    BoardScale.ScaleX;
-
-                launchBoardFromScaleY =
-                    BoardScale.ScaleY;
-
+            if(BoardClipGeometry != null)
+            {
+                launchBoardFromClipRect = BoardClipGeometry.Rect;
+                launchBoardFromClipRadius = BoardClipGeometry.RadiusX;
             }
 
             if(LaunchBoard != null)
-                launchBoardFromBoardOpacity =
-                    LaunchBoard.Opacity;
+                launchBoardFromBoardOpacity = LaunchBoard.Opacity;
 
             if(BoardContentLayer != null)
-                launchBoardFromContentOpacity =
-                    BoardContentLayer.Opacity;
+                launchBoardFromContentOpacity = BoardContentLayer.Opacity;
 
         }
 
@@ -6675,27 +6992,16 @@ public partial class MainWindow : Window
         if(opening &&
            !continueFromCurrent)
         {
+            double realW = LaunchBoard.ActualWidth > 0 ? LaunchBoard.ActualWidth : launchBoardWidth;
+            double realH = LaunchBoard.ActualHeight > 0 ? LaunchBoard.ActualHeight : launchBoardHeight;
 
-            // 全新打开：起点 = 九点阵上那个小点（按需求写死，见常数）
-            // 想微调"从多大的点开始长"就改 LaunchBoardExtrudeStartScaleX / ScaleY，
-            // "输出"窗口里会打印现场量到的真实值做参考
-
-            launchBoardFromScaleX =
-                LaunchBoardExtrudeStartScaleX;
-
-            launchBoardFromScaleY =
-                LaunchBoardExtrudeStartScaleY;
-
-            // 容器第一帧就开始淡入：细线要立刻看得见，不做等待
-
-            launchBoardFromBoardOpacity =
-                0;
-
-            // 内容层一开始不显示：面板不够宽时不能露出图标
-
-            launchBoardFromContentOpacity =
-                0;
-
+            // 全新打开：缩放锁死 1:1（图标文字绝不压扁拉长），仅用 Clip 压缩成一团藏在九点阵正中心
+            launchBoardFromTranslateX = launchBoardPortalOffsetX;
+            launchBoardFromTranslateY = launchBoardPortalOffsetY;
+            launchBoardFromClipRect = GetLaunchBoardCompressedClipRect(realW, realH);
+            launchBoardFromClipRadius = 18.0;
+            launchBoardFromBoardOpacity = 0.0;
+            launchBoardFromContentOpacity = 0.0;
         }
 
         // 起点一次写进真实基值
@@ -6715,22 +7021,40 @@ public partial class MainWindow : Window
 
             if(BoardScale != null)
             {
+                BoardScale.ScaleX = 1.0;
+                BoardScale.ScaleY = 1.0;
+            }
 
-                BoardScale.ScaleX =
-                    launchBoardFromScaleX;
+            if(BoardRotate != null)
+                BoardRotate.Angle = 0.0;
 
-                BoardScale.ScaleY =
-                    launchBoardFromScaleY;
+            if(BoardTranslate != null)
+            {
+                BoardTranslate.X = launchBoardFromTranslateX;
+                BoardTranslate.Y = launchBoardFromTranslateY;
+            }
 
+            if(BoardClipGeometry != null)
+            {
+                BoardClipGeometry.Rect = launchBoardFromClipRect;
+                BoardClipGeometry.RadiusX = launchBoardFromClipRadius;
+                BoardClipGeometry.RadiusY = launchBoardFromClipRadius;
             }
 
             if(LaunchBoard != null)
-                LaunchBoard.Opacity =
-                    launchBoardFromBoardOpacity;
+                LaunchBoard.Opacity = launchBoardFromBoardOpacity;
 
             if(BoardContentLayer != null)
-                BoardContentLayer.Opacity =
-                    launchBoardFromContentOpacity;
+                BoardContentLayer.Opacity = launchBoardFromContentOpacity;
+
+            if(BoardContentScale != null)
+            {
+                BoardContentScale.ScaleX = 1.0;
+                BoardContentScale.ScaleY = 1.0;
+            }
+
+            if(BoardContentTranslate != null)
+                BoardContentTranslate.Y = 0.0;
 
         }
 
@@ -6757,9 +7081,13 @@ public partial class MainWindow : Window
         bool opened)
     {
 
-        launchBoardFromScaleX = 1;
+        double realW = LaunchBoard != null && LaunchBoard.ActualWidth > 0 ? LaunchBoard.ActualWidth : launchBoardWidth;
+        double realH = LaunchBoard != null && LaunchBoard.ActualHeight > 0 ? LaunchBoard.ActualHeight : launchBoardHeight;
 
-        launchBoardFromScaleY = 1;
+        launchBoardFromTranslateX = 0;
+        launchBoardFromTranslateY = 0;
+        launchBoardFromClipRect = new Rect(0, 0, Math.Max(1, realW), Math.Max(1, realH));
+        launchBoardFromClipRadius = 36.0;
 
         launchBoardFromBoardOpacity =
         opened
@@ -7049,7 +7377,8 @@ public partial class MainWindow : Window
 
     private void SetWindowBoundsKeepingBottom(
         double targetWidth,
-        double targetHeight)
+        double targetHeight,
+        bool suppressIntermediateRedraw = false)
     {
 
         if(double.IsNaN(targetWidth) ||
@@ -7113,7 +7442,8 @@ public partial class MainWindow : Window
             newLeft,
             newTop,
             newWidth,
-            newHeight);
+            newHeight,
+            suppressIntermediateRedraw);
 
     }
 
@@ -7377,6 +7707,8 @@ public partial class MainWindow : Window
         object? sender,
         EventArgs e)
     {
+
+        StepVsyncWindowDrag();
 
         UpdateLiquidGlassFrame();
 
@@ -12044,6 +12376,11 @@ public partial class MainWindow : Window
 
         }
 
+        // 收起或展开动画期间禁止触发应用启动，杜绝双击 Logo 展开时的松手穿透
+        if(isCollapsed ||
+           isCollapseAnimating)
+            return;
+
         FrameworkElement element =
             sender as FrameworkElement;
 
@@ -14560,7 +14897,11 @@ public partial class MainWindow : Window
         try
         {
 
-            DragMove();
+            if (!StartVsyncWindowDrag())
+            {
+                DragMove();
+                dockDragStarted = false;
+            }
 
         }
         catch(Exception ex)
@@ -14571,9 +14912,9 @@ public partial class MainWindow : Window
                 +
                 ex.Message);
 
-        }
+            dockDragStarted = false;
 
-        dockDragStarted = false;
+        }
 
     }
 
@@ -14581,6 +14922,8 @@ public partial class MainWindow : Window
         object sender,
         MouseButtonEventArgs e)
     {
+
+        EndVsyncWindowDrag();
 
         // 内部拖拽：这一下松手就是落点判定
         // 要在清标记之前跑，它得读这次手势的数据
@@ -18702,6 +19045,13 @@ public partial class MainWindow : Window
         object sender,
         SizeChangedEventArgs e)
     {
+        if(!isLaunchBoardTransitionRunning &&
+           BoardClipGeometry != null &&
+           e.NewSize.Width > 0 &&
+           e.NewSize.Height > 0)
+        {
+            BoardClipGeometry.Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
+        }
 
         if(string.IsNullOrWhiteSpace(launchBoardWallpaperPath))
             return;

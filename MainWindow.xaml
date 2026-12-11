@@ -253,16 +253,30 @@
             <!-- （图标悬停放大用的是它自己的 ScaleTransform）            -->
             <!-- ================================= -->
 
+            <Border.Clip>
+                <RectangleGeometry x:Name="BoardClipGeometry"
+                                   Rect="0,0,900,650"
+                                   RadiusX="36"
+                                   RadiusY="36"/>
+            </Border.Clip>
+
             <Border.RenderTransform>
 
                 <TransformGroup>
 
-                    <!-- 缩放：只作用于展板这一层容器 -->
-                    <!-- 不写 CenterX / CenterY：缩放中心 = 上面的锚点（九点阵那一列） -->
-
+                    <!-- [0] 液态挤压与拉伸缩放（锚点在九点阵那一列） -->
                     <ScaleTransform x:Name="BoardScale"
                                     ScaleX="1"
                                     ScaleY="1"/>
+
+                    <!-- [1] 流体上涌微倾角度 -->
+                    <RotateTransform x:Name="BoardRotate"
+                                     Angle="0"/>
+
+                    <!-- [2] 抛物线上涌与过顶回落位移 -->
+                    <TranslateTransform x:Name="BoardTranslate"
+                                        X="0"
+                                        Y="0"/>
 
                 </TransformGroup>
 
@@ -574,9 +588,21 @@
                       Panel.ZIndex="2"
                       Margin="56,34,56,58"
                       Background="Transparent"
+                      RenderTransformOrigin="0.5, 0.5"
                       AllowDrop="True"
                       Drop="Board_Drop"
                       DragOver="Board_DragOver">
+
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="BoardContentScale"
+                                            ScaleX="1"
+                                            ScaleY="1"/>
+                            <TranslateTransform x:Name="BoardContentTranslate"
+                                                X="0"
+                                                Y="0"/>
+                        </TransformGroup>
+                    </Grid.RenderTransform>
 
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

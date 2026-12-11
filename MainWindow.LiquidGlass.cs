@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -11,12 +13,7 @@ namespace GlassDock;
 
 public partial class MainWindow
 {
-    // 96px 大外扩边距：拖动窗口时 UI 线程每帧做精确亚像素 UV 重投影，彻底消除抽帧卡顿
-    private const int DockCaptureMarginPx = 96;
-    private const int BoardCaptureMarginPx = 64;
-
-    private DesktopBackdropCapture? dockBackdropCapture;
-    private DesktopBackdropCapture? boardBackdropCapture;
+    private DesktopBackdropCapture? sharedBackdropCapture;
 
     private LiquidGlassEffect? dockLiquidGlassEffect;
     private ImageBrush? dockBackdropBrush;
@@ -40,6 +37,127 @@ public partial class MainWindow
     private double lastBoardAspect = -1;
     private double lastBoardCornerNorm = -1;
 
+    // VSync 同步窗口拖动状态（替代 Win32 模态 DragMove，彻底消除拖动期间渲染饥饿与折射画面抖动）
+    private bool isVsyncWindowDragging;
+    private int vsyncDragStartCursorX;
+    private int vsyncDragStartCursorY;
+    private int vsyncDragStartWinX;
+    private int vsyncDragStartWinY;
+    private int vsyncDragLastX = int.MinValue;
+    private int vsyncDragLastY = int.MinValue;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct VsyncDragPoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct VsyncDragRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out VsyncDragPoint lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowRect")]
+    private static extern bool GetWindowRectForVsyncDrag(IntPtr hWnd, out VsyncDragRect lpRect);
+
+    private const uint SWP_NOSIZE_DRAG = 0x0001;
+
+    private bool StartVsyncWindowDrag()
+    {
+        IntPtr hwnd = GetWindowHandle();
+        if (hwnd == IntPtr.Zero)
+            return false;
+
+        if (!GetCursorPos(out VsyncDragPoint curPt) || !GetWindowRectForVsyncDrag(hwnd, out VsyncDragRect winRect))
+            return false;
+
+        vsyncDragStartCursorX = curPt.X;
+        vsyncDragStartCursorY = curPt.Y;
+        vsyncDragStartWinX = winRect.Left;
+        vsyncDragStartWinY = winRect.Top;
+        vsyncDragLastX = winRect.Left;
+        vsyncDragLastY = winRect.Top;
+        isVsyncWindowDragging = true;
+
+        LostMouseCapture -= OnVsyncDragLostMouseCapture;
+        LostMouseCapture += OnVsyncDragLostMouseCapture;
+        CaptureMouse();
+        return true;
+    }
+
+    private void StepVsyncWindowDrag()
+    {
+        if (!isVsyncWindowDragging)
+            return;
+
+        // 兜底：若物理鼠标左键已松开，立刻结束拖动，绝不卡死
+        if ((GetAsyncKeyState(0x01) & 0x8000) == 0)
+        {
+            EndVsyncWindowDrag();
+            return;
+        }
+
+        IntPtr hwnd = GetWindowHandle();
+        if (hwnd == IntPtr.Zero)
+        {
+            EndVsyncWindowDrag();
+            return;
+        }
+
+        if (!GetCursorPos(out VsyncDragPoint curPt))
+            return;
+
+        int targetScreenX = vsyncDragStartWinX + (curPt.X - vsyncDragStartCursorX);
+        int targetScreenY = vsyncDragStartWinY + (curPt.Y - vsyncDragStartCursorY);
+
+        if (targetScreenX == vsyncDragLastX && targetScreenY == vsyncDragLastY)
+            return;
+
+        Point parentOrigin = GetParentClientOrigin();
+        SetWindowPos(
+            hwnd,
+            IntPtr.Zero,
+            (int)Math.Round(targetScreenX + parentOrigin.X),
+            (int)Math.Round(targetScreenY + parentOrigin.Y),
+            0,
+            0,
+            SWP_NOSIZE_DRAG | SWP_NOZORDER | SWP_NOACTIVATE);
+
+        vsyncDragLastX = targetScreenX;
+        vsyncDragLastY = targetScreenY;
+    }
+
+    private void EndVsyncWindowDrag()
+    {
+        if (!isVsyncWindowDragging)
+            return;
+
+        isVsyncWindowDragging = false;
+        dockDragStarted = false;
+        LostMouseCapture -= OnVsyncDragLostMouseCapture;
+
+        if (IsMouseCaptured)
+            ReleaseMouseCapture();
+
+        UpdateLiquidGlassFrame(urgentCapture: false);
+    }
+
+    private void OnVsyncDragLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        EndVsyncWindowDrag();
+    }
+
     private void InitializeLiquidGlass()
     {
         if (!LiquidGlassEffect.IsSupported || DockGlassBase == null)
@@ -50,14 +168,8 @@ public partial class MainWindow
             LoadDesktopWallpaperForRefraction();
 
             IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            dockBackdropCapture = new DesktopBackdropCapture(ownsExclusion: true, minIntervalMs: 16);
-            bool liveSupported = hwnd != IntPtr.Zero && dockBackdropCapture.TryEnableExclusion(hwnd);
-
-            if (liveSupported)
-            {
-                boardBackdropCapture = new DesktopBackdropCapture(ownsExclusion: false, minIntervalMs: 24);
-                boardBackdropCapture.TryEnableExclusion(hwnd);
-            }
+            sharedBackdropCapture = new DesktopBackdropCapture(ownsExclusion: true, minIntervalMs: 16);
+            bool liveSupported = hwnd != IntPtr.Zero && sharedBackdropCapture.TryEnableExclusion(hwnd);
 
             if (!liveSupported && cachedDesktopWallpaper == null)
                 return;
@@ -72,6 +184,7 @@ public partial class MainWindow
             }
 
             SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChangedForLiquidGlass;
+            LocationChanged += OnWindowLocationChangedForLiquidGlass;
 
             ApplyDockMaterial();
             ApplyLaunchBoardMaterial();
@@ -101,6 +214,14 @@ public partial class MainWindow
     {
         try
         {
+            LocationChanged -= OnWindowLocationChangedForLiquidGlass;
+        }
+        catch
+        {
+        }
+
+        try
+        {
             SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChangedForLiquidGlass;
         }
         catch
@@ -109,21 +230,20 @@ public partial class MainWindow
 
         try
         {
-            boardBackdropCapture?.Dispose();
-            boardBackdropCapture = null;
+            sharedBackdropCapture?.Dispose();
+            sharedBackdropCapture = null;
         }
         catch
         {
         }
+    }
 
-        try
-        {
-            dockBackdropCapture?.Dispose();
-            dockBackdropCapture = null;
-        }
-        catch
-        {
-        }
+    private void OnWindowLocationChangedForLiquidGlass(object? sender, EventArgs e)
+    {
+        if (isVsyncWindowDragging || !IsLoaded || !IsVisible || WindowState == WindowState.Minimized)
+            return;
+
+        UpdateLiquidGlassFrame(urgentCapture: false);
     }
 
     private void OnSystemUserPreferenceChangedForLiquidGlass(
@@ -196,7 +316,7 @@ public partial class MainWindow
     private bool SyncLiquidGlassMaterial()
     {
         bool hasAnySource =
-            (dockBackdropCapture != null && dockBackdropCapture.IsLiveCaptureActive) ||
+            (sharedBackdropCapture != null && sharedBackdropCapture.IsLiveCaptureActive) ||
             cachedDesktopWallpaper != null;
 
         if (DockGlassBase == null ||
@@ -261,7 +381,7 @@ public partial class MainWindow
     private bool SyncLaunchBoardLiquidGlassMaterial()
     {
         bool hasAnySource =
-            (boardBackdropCapture != null && boardBackdropCapture.IsLiveCaptureActive) ||
+            (sharedBackdropCapture != null && sharedBackdropCapture.IsLiveCaptureActive) ||
             cachedDesktopWallpaper != null;
 
         if (LaunchBoardGlassBase == null ||
@@ -324,8 +444,7 @@ public partial class MainWindow
     {
         if (!IsLoaded || !IsVisible || WindowState == WindowState.Minimized)
         {
-            dockBackdropCapture?.Pause();
-            boardBackdropCapture?.Pause();
+            sharedBackdropCapture?.Pause();
             return;
         }
 
@@ -334,8 +453,6 @@ public partial class MainWindow
 
         if (isBoardLiquidGlassActive && isLaunchBoardOpen)
             UpdateBoardLiquidGlass(urgentCapture);
-        else
-            boardBackdropCapture?.Pause();
     }
 
     private void UpdateDockLiquidGlass(bool urgentCapture)
@@ -367,10 +484,9 @@ public partial class MainWindow
 
         if (UpdateElementLiveBackdrop(
             DockGlassBase,
-            dockBackdropCapture,
+            sharedBackdropCapture,
             dockBackdropBrush,
             dockLiquidGlassEffect,
-            DockCaptureMarginPx,
             dockDesiredBlurPx,
             ref lastDockBlurUvY,
             urgentCapture))
@@ -417,10 +533,9 @@ public partial class MainWindow
 
         if (UpdateElementLiveBackdrop(
             LaunchBoardGlassBase,
-            boardBackdropCapture,
+            sharedBackdropCapture,
             boardBackdropBrush,
             boardLiquidGlassEffect,
-            BoardCaptureMarginPx,
             boardDesiredBlurPx,
             ref lastBoardBlurUvY,
             urgentCapture))
@@ -443,7 +558,6 @@ public partial class MainWindow
         DesktopBackdropCapture? capture,
         ImageBrush brush,
         LiquidGlassEffect effect,
-        int marginPx,
         double desiredBlurPx,
         ref double lastBlurUvY,
         bool urgentCapture)
@@ -466,42 +580,41 @@ public partial class MainWindow
             if (pxW < 4 || pxH < 4)
                 return false;
 
-            // 非阻塞通知后台线程更新捕获区域（UI 线程零等待）
-            capture.RequestRegion(
-                (int)Math.Floor(topLeftPx.X),
-                (int)Math.Floor(topLeftPx.Y),
-                (int)Math.Ceiling(pxW),
-                (int)Math.Ceiling(pxH),
-                marginPx,
+            // 仅通知焦点中心用于跨屏切换，同屏拖动绝不移动纹理原点
+            capture.RequestFocus(
+                (int)Math.Round(topLeftPx.X + pxW * 0.5),
+                (int)Math.Round(topLeftPx.Y + pxH * 0.5),
                 urgentCapture);
 
-            // 若后台已有新帧，立刻上传到 WriteableBitmap
-            if (!capture.TryUploadLatestFrame() || !capture.HasFrame || capture.Bitmap == null)
+            if (!capture.TryUploadLatestFrame() || !capture.HasFrame)
                 return false;
 
-            if (brush.ImageSource != capture.Bitmap)
+            WriteableBitmap? bmp = capture.Bitmap;
+            if (bmp == null)
+                return false;
+
+            if (brush.ImageSource != bmp)
             {
-                brush.ImageSource = capture.Bitmap;
+                brush.ImageSource = bmp;
                 brush.Viewbox = new Rect(0, 0, 1, 1);
             }
 
-            // 每帧 VSync 亚像素 UV 重投影：即使后台线程尚未抓完新一帧，拖动时背景依然 100% 锁死不抽帧
+            // 固定全屏坐标系下的精确亚像素 UV 映射：拖动时零原点跳变、零相位抖动
             if (capture.TryComputePanelUvRect(topLeftPx.X, topLeftPx.Y, pxW, pxH, out Point uvMin, out Point uvMax))
             {
-                if (Math.Abs(effect.PanelUvMin.X - uvMin.X) > 0.00015 ||
-                    Math.Abs(effect.PanelUvMin.Y - uvMin.Y) > 0.00015)
+                if (Math.Abs(effect.PanelUvMin.X - uvMin.X) > 0.00002 ||
+                    Math.Abs(effect.PanelUvMin.Y - uvMin.Y) > 0.00002)
                 {
                     effect.PanelUvMin = uvMin;
                 }
 
-                if (Math.Abs(effect.PanelUvMax.X - uvMax.X) > 0.00015 ||
-                    Math.Abs(effect.PanelUvMax.Y - uvMax.Y) > 0.00015)
+                if (Math.Abs(effect.PanelUvMax.X - uvMax.X) > 0.00002 ||
+                    Math.Abs(effect.PanelUvMax.Y - uvMax.Y) > 0.00002)
                 {
                     effect.PanelUvMax = uvMax;
                 }
             }
 
-            // 按实际捕获纹理高度换算物理像素模糊半径（Dock 与大展板清晰度与模糊滑块完全一致）
             double texH = Math.Max(1.0, capture.CurrentFrameInfo.Height);
             double blurUvY = desiredBlurPx <= 0.05 ? 0.0 : Math.Clamp(desiredBlurPx / texH, 0.0, 0.16);
             if (Math.Abs(blurUvY - lastBlurUvY) > 0.00005)

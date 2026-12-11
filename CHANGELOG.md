@@ -4,6 +4,21 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.1] - 2026-12-12
+
+### Fixed & Improved / 修复与优化
+
+- **彻底解决录屏与系统截屏冲突**：
+  - 移除 `WDA_EXCLUDEFROMCAPTURE` 内容保护标志，重构为 DirectComposition + DWM Shared MultiWindow Visual + Windows Graphics Capture 零冲突实时捕获架构。
+  - 修复 NVIDIA 录屏（ShadowPlay / NVIDIA App）提示“AeroDock 正在阻止录屏”的问题，同时支持 Windows 系统截屏工具完整截取 AeroDock。
+- **实时多窗口物理折射与零闪烁/零抖动**：
+  - 液态玻璃透镜现可实时折射底层所有独立应用窗口与桌面内容（不再只透出静态壁纸）。
+  - 合并 Dock 与大展板为单一共享捕获管线，改为固定全屏坐标系 + 真三缓冲 + 空帧过滤 + 差异更新 DWM 排除列表，彻底消除常驻与打开展板后的持续闪烁。
+  - 用非模态 VSync 同步拖动替代 Win32 模态 `DragMove()`，大幅消除高速/慢速拖动时的折射画面抖动。
+- **展板动画与交互修复**：
+  - 优化展板从 Dock 最左侧九点阵中心精准展开与收回的弹性剪裁动效，消除展开/收回时的闪跳与原地闪烁。
+  - 修复收起成圆形 Logo 后双击展开时，松手事件穿透误触指针下方应用打开的问题。
+
 ## [1.2.0] - 2026-12-11
 
 ### Added & Improved / 新增与优化
