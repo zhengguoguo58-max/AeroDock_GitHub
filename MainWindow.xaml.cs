@@ -1278,6 +1278,10 @@ public partial class MainWindow : Window
 
         InitializeLiquidGlass();
 
+        // 启动应用新鲜度自动同步（外部应用升级后自动同步快捷方式与图标）
+
+        StartAppFreshnessSync();
+
     }
 
     // ==========================
@@ -8299,6 +8303,12 @@ public partial class MainWindow : Window
 
         if(string.IsNullOrWhiteSpace(path))
             return;
+
+        // 启动前快速同步收纳目录中的快捷方式：若外部应用已更新，立即切到新版再启动
+        if(AppFreshnessHelper.TrySyncShortcutIfOutdated(path))
+        {
+            ShellIconProvider.Invalidate(path);
+        }
 
         try
         {
@@ -18486,6 +18496,8 @@ public partial class MainWindow : Window
 
         DisposeTrayIcon();
 
+        StopAppFreshnessSync();
+
         DisposeLiquidGlass();
 
         // 展板配置落盘
@@ -20487,19 +20499,33 @@ internal static class ShellIconProvider
     private static readonly Guid IID_IImageList =
         new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
 
-    // 同一个路径只取一次
-    // 展板翻页 / Dock 重排都不该反复问系统
+    // 同一个路径只取一次（同时记录文件/目标时间戳，外部更新后自动失效重取）
 
-    private static readonly Dictionary<string, ImageSource?> iconCache =
-        new Dictionary<string, ImageSource?>(
+    private static readonly Dictionary<string, (ImageSource? Icon, long Stamp)> iconCache =
+        new Dictionary<string, (ImageSource? Icon, long Stamp)>(
             StringComparer.OrdinalIgnoreCase);
 
-    // IconPath 兜底文件也只读一次
-    // 不然每次刷新都要重新解码一遍
+    // IconPath 兜底文件也记录时间戳，外部覆写新图后自动重读
 
-    private static readonly Dictionary<string, ImageSource?> fileCache =
-        new Dictionary<string, ImageSource?>(
+    private static readonly Dictionary<string, (ImageSource? Icon, long Stamp)> fileCache =
+        new Dictionary<string, (ImageSource? Icon, long Stamp)>(
             StringComparer.OrdinalIgnoreCase);
+
+    internal static void Invalidate(string? path)
+    {
+        if(string.IsNullOrWhiteSpace(path))
+            return;
+
+        string key = path.Trim();
+        lock(iconCache)
+        {
+            iconCache.Remove(key);
+        }
+        lock(fileCache)
+        {
+            fileCache.Remove(key);
+        }
+    }
 
     [StructLayout(
         LayoutKind.Sequential,
@@ -20658,15 +20684,19 @@ internal static class ShellIconProvider
         string key =
             path.Trim();
 
+        long stamp =
+            AppFreshnessHelper.GetContentStamp(key);
+
         lock(iconCache)
         {
 
             if(iconCache.TryGetValue(
                 key,
-                out ImageSource? cached))
+                out var cached) &&
+               cached.Stamp == stamp)
             {
 
-                return cached;
+                return cached.Icon;
 
             }
 
@@ -20679,7 +20709,7 @@ internal static class ShellIconProvider
         {
 
             iconCache[key] =
-                icon;
+                (icon, stamp);
 
         }
 
@@ -21115,15 +21145,19 @@ internal static class ShellIconProvider
         string key =
             iconPath.Trim();
 
+        long stamp =
+            AppFreshnessHelper.GetContentStamp(key);
+
         lock(fileCache)
         {
 
             if(fileCache.TryGetValue(
                 key,
-                out ImageSource? cached))
+                out var cached) &&
+               cached.Stamp == stamp)
             {
 
-                return cached;
+                return cached.Icon;
 
             }
 
@@ -21140,7 +21174,7 @@ internal static class ShellIconProvider
         {
 
             fileCache[key] =
-                source;
+                (source, stamp);
 
         }
 

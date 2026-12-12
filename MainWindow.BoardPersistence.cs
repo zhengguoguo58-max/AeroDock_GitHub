@@ -206,6 +206,9 @@ public partial class MainWindow
                     continue;
                 }
 
+                // 启动加载前自动同步展板缓存目录中被外部更新过的 .lnk 快捷方式
+                AppFreshnessHelper.TrySyncShortcutIfOutdated(path);
+
                 int beforeCount = boardSourcePaths.Count;
                 CreateBoardApp(path);
 

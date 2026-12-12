@@ -114,9 +114,9 @@ namespace GlassDock
                         +
                         ".png");
 
-                // 命中缓存直接返回
-
-                if(File.Exists(output))
+                // 命中缓存且未过期时直接返回；若目标应用已更新则自动重新提取
+                if(File.Exists(output) &&
+                   !AppFreshnessHelper.IsCachedIconStale(path, output))
                 {
 
                     return output;

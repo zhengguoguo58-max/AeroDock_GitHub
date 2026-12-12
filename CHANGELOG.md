@@ -4,6 +4,14 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.2] - 2026-12-12
+
+### Fixed & Improved / 修复与优化
+
+- **应用更新自动同步（彻底解决“外部已更新，AeroDock 里图标与启动仍是旧版”）**：
+  - 新增 `AppFreshnessHelper` 与后台轻量巡检机制：当外部软件升级并更新了桌面/开始菜单快捷方式或原地覆盖了 `.exe` 时，AeroDock 自动同步收纳目录（`Shortcuts` / `BoardShortcuts`）中的旧 `.lnk` 副本，确保点击始终启动最新版本。
+  - 为 `IconHelper` 磁盘缓存、`DockStorage` 图标自愈及 `ShellIconProvider` 内存缓存全面加入源文件与目标 `.exe` 时间戳校验；`AppItem` 实现 `INotifyPropertyChanged`，外部应用升级后 Dock 与展板图标无需重启即可自动热刷新为新版图标。
+
 ## [1.2.1] - 2026-12-12
 
 ### Fixed & Improved / 修复与优化

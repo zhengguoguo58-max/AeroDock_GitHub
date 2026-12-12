@@ -205,6 +205,9 @@ namespace GlassDock
                         entry.LaunchPath))
                         continue;
 
+                    // 启动加载前自动同步收纳目录中被外部更新过的 .lnk 快捷方式
+                    AppFreshnessHelper.TrySyncShortcutIfOutdated(entry.LaunchPath);
+
                     // 已经存在则跳过（按启动路径去重）
 
                     if(Contains(entry.LaunchPath))
@@ -310,14 +313,16 @@ namespace GlassDock
             try
             {
 
-                // 缓存图标仍然有效且足够清晰
-
+                // 缓存图标仍然有效、足够清晰且未落后于目标应用更新
                 if(!string.IsNullOrWhiteSpace(
                     entry.IconPath) &&
                    File.Exists(entry.IconPath) &&
                    !IconHelper.IsTooSmall(
                         entry.IconPath,
-                        64))
+                        64) &&
+                   !AppFreshnessHelper.IsCachedIconStale(
+                        entry.LaunchPath,
+                        entry.IconPath))
                 {
 
                     return entry.IconPath;
