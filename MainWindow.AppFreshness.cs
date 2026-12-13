@@ -25,13 +25,43 @@ public partial class MainWindow
 
         appFreshnessTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromSeconds(15)
+            Interval = TimeSpan.FromSeconds(60)
         };
         appFreshnessTimer.Tick += (_, _) => TriggerAppFreshnessScan(forceRescan: false);
         appFreshnessTimer.Start();
 
-        // 启动后延迟做一次静默全量巡检（同步快捷方式并刷新外部更新后的图标）
-        TriggerAppFreshnessScan(forceRescan: true);
+        // 启动后延迟在后台静默预热展板图标缓存并做一次新鲜度巡检，确保长时间未点九点阵也能秒开
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1200);
+            PrewarmBoardIconsInBackground();
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TriggerAppFreshnessScan(forceRescan: true));
+        });
+    }
+
+    private void PrewarmBoardIconsInBackground()
+    {
+        try
+        {
+            List<string> paths = new();
+            Dispatcher.Invoke(() =>
+            {
+                foreach (AppItem item in boardApps)
+                {
+                    if (item != null && !string.IsNullOrWhiteSpace(item.LaunchPath))
+                        paths.Add(item.LaunchPath);
+                }
+            });
+
+            foreach (string path in paths)
+            {
+                try { ShellIconProvider.Get(path); } catch { }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("展板图标后台预热异常: " + ex.Message);
+        }
     }
 
     private void StopAppFreshnessSync()
@@ -48,10 +78,16 @@ public partial class MainWindow
     private void OnMainWindowActivatedForAppFreshness(object? sender, EventArgs e)
     {
         long now = DateTime.UtcNow.Ticks;
-        if (now - lastAppFreshnessTriggerTicks < TimeSpan.FromSeconds(5).Ticks)
+        if (now - lastAppFreshnessTriggerTicks < TimeSpan.FromSeconds(15).Ticks)
             return;
 
-        TriggerAppFreshnessScan(forceRescan: false);
+        // 延后 1.8 秒再触发后台巡检，避免与点击九点阵展开动画抢占磁盘 I/O 与线程
+        lastAppFreshnessTriggerTicks = now;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1800);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TriggerAppFreshnessScan(forceRescan: false));
+        });
     }
 
     private void TriggerAppFreshnessScan(bool forceRescan)

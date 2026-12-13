@@ -4,6 +4,15 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.3] - 2026-12-13
+
+### Fixed & Improved / 修复与优化
+
+- **彻底修复长时间未点击九点阵后展板启动慢的问题**：
+  - 移除 `ShellIconProvider.Get` / `GetFromFile` 在 UI 线程缓存命中前的同步磁盘时间戳与 COM `.lnk` 解析，命中内存缓存直接 O(1) 零 I/O 返回（外部应用更新仍由后台异步 `AppFreshness` 巡检主动失效并热刷新）。
+  - 新增启动后后台静默预热展板全部图标缓存（`PrewarmBoardIconsInBackground`），无论首次打开还是长时间闲置后点击九点阵都能秒开。
+  - 将 `ExecuteWithZeroFlickerWindowResize` 的等待帧数由 3 帧优化为 1 帧，并将窗口激活时的后台巡检延后 1.8 秒（定时巡检周期调优为 60 秒），彻底消除开板瞬间的 I/O 抢占与掉帧。
+
 ## [1.2.2] - 2026-12-12
 
 ### Fixed & Improved / 修复与优化

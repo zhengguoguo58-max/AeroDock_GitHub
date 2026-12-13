@@ -1564,8 +1564,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        // 等待 WPF 渲染管线（含 LiquidGlass ShaderEffect）将新窗口尺寸的完整首帧提交给 DWM
-        int framesLeft = 3;
+        // 等待 WPF 渲染管线将新窗口尺寸的首帧提交给 DWM（1 帧即足够，消除多余延迟）
+        int framesLeft = 1;
         EventHandler? onRender = null;
         onRender = (s, e) =>
         {
@@ -20684,22 +20684,11 @@ internal static class ShellIconProvider
         string key =
             path.Trim();
 
-        long stamp =
-            AppFreshnessHelper.GetContentStamp(key);
-
+        // 命中内存缓存直接零磁盘 IO 返回（外部更新由后台 AppFreshness 巡检主动 Invalidate）
         lock(iconCache)
         {
-
-            if(iconCache.TryGetValue(
-                key,
-                out var cached) &&
-               cached.Stamp == stamp)
-            {
-
+            if(iconCache.TryGetValue(key, out var cached))
                 return cached.Icon;
-
-            }
-
         }
 
         ImageSource? icon =
@@ -20707,10 +20696,7 @@ internal static class ShellIconProvider
 
         lock(iconCache)
         {
-
-            iconCache[key] =
-                (icon, stamp);
-
+            iconCache[key] = (icon, 0);
         }
 
         return icon;
@@ -21145,22 +21131,11 @@ internal static class ShellIconProvider
         string key =
             iconPath.Trim();
 
-        long stamp =
-            AppFreshnessHelper.GetContentStamp(key);
-
+        // 命中内存缓存直接零磁盘 IO 返回（外部更新由后台 AppFreshness 巡检主动 Invalidate）
         lock(fileCache)
         {
-
-            if(fileCache.TryGetValue(
-                key,
-                out var cached) &&
-               cached.Stamp == stamp)
-            {
-
+            if(fileCache.TryGetValue(key, out var cached))
                 return cached.Icon;
-
-            }
-
         }
 
         ImageSource? source =
@@ -21172,10 +21147,7 @@ internal static class ShellIconProvider
 
         lock(fileCache)
         {
-
-            fileCache[key] =
-                (source, stamp);
-
+            fileCache[key] = (source, 0);
         }
 
         return source;
