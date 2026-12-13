@@ -4,6 +4,13 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.4] - 2026-12-13
+
+### Fixed & Improved / 修复与优化
+
+- **修复 Steam 等 `.url` 游戏/网页快捷方式图标显示为通用图标的问题**：
+  - 在 `IconExtractor` 与 `ShellIconProvider` 中新增对 `.url` 文件 `IconFile=` 字段的优先解析，直接加载 Steam 游戏等自定义 `.ico` 或资源图标，取不到时再优雅回退系统默认图标。
+
 ## [1.2.3] - 2026-12-13
 
 ### Fixed & Improved / 修复与优化

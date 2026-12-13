@@ -20719,6 +20719,17 @@ internal static class ShellIconProvider
         string path)
     {
 
+        // .url 带自定义 IconFile（Steam 游戏等）：Shell 只会给通用网页图标，优先用 IconFile
+        if(path.EndsWith(".url", StringComparison.OrdinalIgnoreCase))
+        {
+            ImageSource? urlIcon =
+                NormalizeIcon(
+                    BuildFromFallback(path));
+
+            if(IsUsable(urlIcon, MinIconSize))
+                return urlIcon;
+        }
+
         // 老逻辑先跑，再统一过一道画布归一化：
         // 256 画布里只有一个 48 的图案时先裁到图案，
         // 否则 50x50 的 Image 会把它渲染成左上角的一个小点

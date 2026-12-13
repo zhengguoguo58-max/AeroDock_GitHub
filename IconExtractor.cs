@@ -323,6 +323,42 @@ public static class IconExtractor
         int minSize)
     {
 
+        // .url：优先使用 IconFile= 指定的图标（如 Steam 游戏）
+        foreach(string file in candidates)
+        {
+            if(!file.EndsWith(".url", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            try
+            {
+                string? iconFile = null;
+
+                foreach(string line in File.ReadAllLines(file))
+                {
+                    string l = line.Trim();
+                    if(l.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        iconFile = l.Substring(9).Trim().Trim('"');
+                        break;
+                    }
+                }
+
+                if(string.IsNullOrWhiteSpace(iconFile) || !File.Exists(iconFile))
+                    continue;
+
+                Icon? icon =
+                    iconFile.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)
+                        ? LoadIconFile(iconFile)
+                        : ExtractFromResources(iconFile, minSize);
+
+                icon = Take(icon, minSize);
+
+                if(icon != null)
+                    return icon;
+            }
+            catch { }
+        }
+
         foreach(string file in candidates)
         {
 
