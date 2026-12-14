@@ -88,17 +88,7 @@ namespace GlassDock
                 if(string.IsNullOrWhiteSpace(path))
                     return "";
 
-                string folder =
-                    Path.Combine(
-                        AppDomain.CurrentDomain.BaseDirectory,
-                        "Icons");
-
-                if(!Directory.Exists(folder))
-                {
-
-                    Directory.CreateDirectory(folder);
-
-                }
+                string folder = AppPaths.IconsDirectory;
 
                 // 确定性缓存文件名
                 // 同一来源永远对应同一文件，避免产生大量垃圾图标

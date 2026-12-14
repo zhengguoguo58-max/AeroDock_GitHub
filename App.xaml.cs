@@ -18,6 +18,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        RegisterGlobalExceptionHandlers();
+
         bool createdNew;
 
         try
@@ -26,6 +28,10 @@ public partial class App : Application
                 initiallyOwned: true,
                 name: SingleInstanceMutexName,
                 createdNew: out createdNew);
+        }
+        catch (AbandonedMutexException)
+        {
+            createdNew = true;
         }
         catch
         {
@@ -148,6 +154,27 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+    }
+
+    private void RegisterGlobalExceptionHandlers()
+    {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            AppPaths.LogCrash("ui-unhandled", args.Exception);
+            args.Handled = true;
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+                AppPaths.LogCrash("domain-unhandled", ex);
+        };
+
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            AppPaths.LogCrash("task-unobserved", args.Exception);
+            args.SetObserved();
+        };
     }
 }
 

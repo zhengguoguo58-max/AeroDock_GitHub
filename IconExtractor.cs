@@ -1139,13 +1139,7 @@ public static class IconExtractor
             if(string.IsNullOrWhiteSpace(filePath))
                 return "";
 
-            string folder =
-                Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "Icons");
-
-            if(!Directory.Exists(folder))
-                Directory.CreateDirectory(folder);
+            string folder = AppPaths.IconsDirectory;
 
             string savePath =
                 Path.Combine(

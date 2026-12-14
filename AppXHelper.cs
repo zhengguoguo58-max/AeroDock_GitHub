@@ -134,18 +134,7 @@ public static class AppXHelper
         try
         {
 
-            string temp =
-                Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "Icons");
-
-            if(!Directory.Exists(temp))
-            {
-
-                Directory.CreateDirectory(
-                    temp);
-
-            }
+            string temp = AppPaths.IconsDirectory;
 
             string output =
                 Path.Combine(
@@ -351,18 +340,7 @@ public static class AppXHelper
         try
         {
 
-            string folder =
-                Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "Icons");
-
-            if(!Directory.Exists(folder))
-            {
-
-                Directory.CreateDirectory(
-                    folder);
-
-            }
+            string folder = AppPaths.IconsDirectory;
 
             string output =
                 Path.Combine(

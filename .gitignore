@@ -5,6 +5,7 @@
 # ---- Build output / 构建产物 ----
 bin/
 obj/
+dist/
 publish/
 [Dd]ebug/
 [Rr]elease/

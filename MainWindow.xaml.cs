@@ -21175,12 +21175,7 @@ internal static class ShellIconProvider
         try
         {
 
-            string fullPath =
-                Path.IsPathRooted(iconPath)
-                    ? iconPath
-                    : Path.Combine(
-                        AppDomain.CurrentDomain.BaseDirectory,
-                        iconPath);
+            string fullPath = AppPaths.ResolveIconPath(iconPath);
 
             if(!File.Exists(fullPath))
                 return null;

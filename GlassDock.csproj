@@ -21,9 +21,15 @@
 
     <AssemblyName>AeroDock</AssemblyName>
 
+    <Version>1.2.5</Version>
+
     <RootNamespace>GlassDock</RootNamespace>
 
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
 
   </PropertyGroup>
 
