@@ -100,6 +100,8 @@ public sealed class DesktopBackdropCapture : IDisposable
     private int _readyTop;
     private int _readyW;
     private int _readyH;
+    private int _readyDirtyTop;
+    private int _readyDirtyHeight;
     private long _readyVersion;
     private long _uploadedVersion;
 
@@ -198,6 +200,13 @@ public sealed class DesktopBackdropCapture : IDisposable
         if (_disposed || !_captureActive)
             return;
 
+        if (!urgent && _active && _hasRequest &&
+            Math.Abs(_focusCenterX - centerX) <= 4 &&
+            Math.Abs(_focusCenterY - centerY) <= 4)
+        {
+            return;
+        }
+
         bool wake = urgent;
         lock (_requestLock)
         {
@@ -230,8 +239,11 @@ public sealed class DesktopBackdropCapture : IDisposable
         if (_disposed || !_captureActive)
             return false;
 
+        if (Volatile.Read(ref _readyVersion) == _uploadedVersion)
+            return _hasUploadedFrame;
+
         byte[]? pixels;
-        int left, top, w, h;
+        int left, top, w, h, dirtyTop, dirtyHeight;
         long ver;
 
         lock (_frameLock)
@@ -249,18 +261,33 @@ public sealed class DesktopBackdropCapture : IDisposable
             top = _readyTop;
             w = _readyW;
             h = _readyH;
+            dirtyTop = _readyDirtyTop;
+            dirtyHeight = _readyDirtyHeight;
             ver = _readyVersion;
         }
 
         try
         {
+            bool fullUpload = false;
             if (_targetBitmap == null || _targetBitmap.PixelWidth != w || _targetBitmap.PixelHeight != h)
             {
                 _targetBitmap = new WriteableBitmap(w, h, 96.0, 96.0, PixelFormats.Bgr32, null);
+                fullUpload = true;
             }
 
             int stride = w * 4;
-            _targetBitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, stride, 0);
+            if (fullUpload || dirtyHeight <= 0 || dirtyTop < 0 || dirtyTop + dirtyHeight > h)
+            {
+                _targetBitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, stride, 0);
+            }
+            else
+            {
+                _targetBitmap.WritePixels(
+                    new Int32Rect(0, dirtyTop, w, dirtyHeight),
+                    pixels,
+                    stride,
+                    dirtyTop * stride);
+            }
 
             _uploadedInfo = new CapturedFrameInfo(left, top, w, h);
             _uploadedVersion = ver;
@@ -880,21 +907,54 @@ public sealed class DesktopBackdropCapture : IDisposable
                         return;
                     }
 
+                    int dirtyTop = 0;
+                    int dirtyHeight = texH;
+
                     if (_lastPublishedPixels != null &&
                         _lastPublishedPixels.Length == byteCount &&
                         _lastPublishedLeft == monLeft &&
                         _lastPublishedTop == monTop &&
                         _lastPublishedW == texW &&
-                        _lastPublishedH == texH &&
-                        writeBuf.AsSpan(0, byteCount).SequenceEqual(_lastPublishedPixels.AsSpan(0, byteCount)))
+                        _lastPublishedH == texH)
                     {
-                        _workerSpareBuf = writeBuf;
-                        return;
+                        ReadOnlySpan<byte> curSpan = writeBuf.AsSpan(0, byteCount);
+                        ReadOnlySpan<byte> prevSpan = _lastPublishedPixels.AsSpan(0, byteCount);
+
+                        int firstDiffRow = -1;
+                        for (int y = 0; y < texH; y++)
+                        {
+                            int rowOff = y * dstStride;
+                            if (!curSpan.Slice(rowOff, dstStride).SequenceEqual(prevSpan.Slice(rowOff, dstStride)))
+                            {
+                                firstDiffRow = y;
+                                break;
+                            }
+                        }
+
+                        if (firstDiffRow < 0)
+                        {
+                            _workerSpareBuf = writeBuf;
+                            return;
+                        }
+
+                        int lastDiffRow = firstDiffRow;
+                        for (int y = texH - 1; y > firstDiffRow; y--)
+                        {
+                            int rowOff = y * dstStride;
+                            if (!curSpan.Slice(rowOff, dstStride).SequenceEqual(prevSpan.Slice(rowOff, dstStride)))
+                            {
+                                lastDiffRow = y;
+                                break;
+                            }
+                        }
+
+                        dirtyTop = firstDiffRow;
+                        dirtyHeight = lastDiffRow - firstDiffRow + 1;
                     }
 
                     if (_lastPublishedPixels == null || _lastPublishedPixels.Length != byteCount)
                         _lastPublishedPixels = new byte[byteCount];
-                    Buffer.BlockCopy(writeBuf, 0, _lastPublishedPixels, 0, byteCount);
+                    Buffer.BlockCopy(writeBuf, dirtyTop * dstStride, _lastPublishedPixels, dirtyTop * dstStride, dirtyHeight * dstStride);
                     _lastPublishedLeft = monLeft;
                     _lastPublishedTop = monTop;
                     _lastPublishedW = texW;
@@ -903,12 +963,23 @@ public sealed class DesktopBackdropCapture : IDisposable
                     byte[]? superseded;
                     lock (_frameLock)
                     {
+                        bool hadUnconsumed = _readyPixels != null && _readyW == texW && _readyH == texH;
+                        if (hadUnconsumed)
+                        {
+                            int mergedTop = Math.Min(_readyDirtyTop, dirtyTop);
+                            int mergedBottom = Math.Max(_readyDirtyTop + _readyDirtyHeight, dirtyTop + dirtyHeight);
+                            dirtyTop = mergedTop;
+                            dirtyHeight = mergedBottom - mergedTop;
+                        }
+
                         superseded = _readyPixels;
                         _readyPixels = writeBuf;
                         _readyLeft = monLeft;
                         _readyTop = monTop;
                         _readyW = texW;
                         _readyH = texH;
+                        _readyDirtyTop = dirtyTop;
+                        _readyDirtyHeight = dirtyHeight;
                         _readyVersion++;
                     }
 

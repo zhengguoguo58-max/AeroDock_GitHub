@@ -1,6 +1,9 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Media.Animation;
+using WinForms = System.Windows.Forms;
 
 namespace GlassDock;
 
@@ -65,6 +68,8 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+
+        ConfigureHighRefreshRateAnimations();
 
         StartActivateListener();
 
@@ -154,6 +159,112 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+    }
+
+    private static bool desiredFrameRateConfigured;
+
+    private static void ConfigureHighRefreshRateAnimations()
+    {
+        if (desiredFrameRateConfigured)
+            return;
+
+        desiredFrameRateConfigured = true;
+
+        int targetFps = DetectMaxDisplayRefreshRate();
+
+        try
+        {
+            Timeline.DesiredFrameRateProperty.OverrideMetadata(
+                typeof(Timeline),
+                new FrameworkPropertyMetadata { DefaultValue = targetFps });
+        }
+        catch
+        {
+        }
+    }
+
+    private static int DetectMaxDisplayRefreshRate()
+    {
+        int maxHz = 0;
+
+        try
+        {
+            foreach (WinForms.Screen screen in WinForms.Screen.AllScreens)
+            {
+                DEVMODE dm = new DEVMODE { dmSize = (ushort)Marshal.SizeOf<DEVMODE>() };
+                if (EnumDisplaySettings(screen.DeviceName, ENUM_CURRENT_SETTINGS, ref dm) &&
+                    dm.dmDisplayFrequency > maxHz)
+                {
+                    maxHz = (int)dm.dmDisplayFrequency;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        if (maxHz <= 1)
+        {
+            try
+            {
+                DEVMODE dm = new DEVMODE { dmSize = (ushort)Marshal.SizeOf<DEVMODE>() };
+                if (EnumDisplaySettings(null, ENUM_CURRENT_SETTINGS, ref dm))
+                    maxHz = (int)dm.dmDisplayFrequency;
+            }
+            catch
+            {
+            }
+        }
+
+        if (maxHz <= 1)
+            return 120;
+
+        return Math.Clamp(maxHz, 60, 360);
+    }
+
+    private const int ENUM_CURRENT_SETTINGS = -1;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(
+        string? lpszDeviceName,
+        int iModeNum,
+        ref DEVMODE lpDevMode);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public ushort dmSpecVersion;
+        public ushort dmDriverVersion;
+        public ushort dmSize;
+        public ushort dmDriverExtra;
+        public uint dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public uint dmDisplayOrientation;
+        public uint dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public ushort dmLogPixels;
+        public uint dmBitsPerPel;
+        public uint dmPelsWidth;
+        public uint dmPelsHeight;
+        public uint dmDisplayFlags;
+        public uint dmDisplayFrequency;
+        public uint dmICMMethod;
+        public uint dmICMIntent;
+        public uint dmMediaType;
+        public uint dmDitherType;
+        public uint dmReserved1;
+        public uint dmReserved2;
+        public uint dmPanningWidth;
+        public uint dmPanningHeight;
     }
 
     private void RegisterGlobalExceptionHandlers()

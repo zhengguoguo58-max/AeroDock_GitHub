@@ -30,32 +30,76 @@ public partial class MainWindow
         appFreshnessTimer.Tick += (_, _) => TriggerAppFreshnessScan(forceRescan: false);
         appFreshnessTimer.Start();
 
-        // 启动后延迟在后台静默预热展板图标缓存并做一次新鲜度巡检，确保长时间未点九点阵也能秒开
+        // 启动后延迟在后台静默预热展板图标缓存并做一次新鲜度巡检，确保长时间未点九点阵也能秒开；
+        // 使用低优先级 + 悬停让路节流，避免刚启动的前几秒与鼠标划过抢占 CPU / Shell / GC
         _ = Task.Run(async () =>
         {
-            await Task.Delay(1200);
-            PrewarmBoardIconsInBackground();
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TriggerAppFreshnessScan(forceRescan: true));
+            await Task.Delay(2200);
+            await PrewarmBoardIconsInBackgroundAsync();
+            await WaitForDockIdleAsync(maxWaitMs: 3000);
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TriggerAppFreshnessScan(forceRescan: true));
         });
     }
 
-    private void PrewarmBoardIconsInBackground()
+    private async Task WaitForDockIdleAsync(int maxWaitMs)
+    {
+        int waited = 0;
+        while (waited < maxWaitMs &&
+               (dockPointerActive || hasActiveDockIconMotion || isLaunchBoardTransitionRunning))
+        {
+            await Task.Delay(50);
+            waited += 50;
+        }
+    }
+
+    private async Task PrewarmBoardIconsInBackgroundAsync()
     {
         try
         {
-            List<string> paths = new();
-            Dispatcher.Invoke(() =>
+            (List<string> dockPaths, List<string> boardPaths) = await Dispatcher.InvokeAsync(() =>
             {
+                var dockList = new List<string>(AppManager.Apps.Count);
+                foreach (AppItem item in AppManager.Apps)
+                {
+                    if (item != null && !string.IsNullOrWhiteSpace(item.LaunchPath))
+                        dockList.Add(item.LaunchPath);
+                }
+
+                var boardList = new List<string>(boardApps.Count);
                 foreach (AppItem item in boardApps)
                 {
                     if (item != null && !string.IsNullOrWhiteSpace(item.LaunchPath))
-                        paths.Add(item.LaunchPath);
+                        boardList.Add(item.LaunchPath);
                 }
-            });
+                return (dockList, boardList);
+            }, DispatcherPriority.Background);
 
-            foreach (string path in paths)
+            // 先静默预热 Dock 图标悬停气泡的友好名称缓存（避免首次停满 500ms 弹气泡时阻塞 UI）
+            foreach (string path in dockPaths)
             {
+                if (dockPointerActive || hasActiveDockIconMotion || isLaunchBoardTransitionRunning)
+                    await WaitForDockIdleAsync(maxWaitMs: 1200);
+
+                try
+                {
+                    GetDisplayName(path);
+                    GetIconTipFriendlyName(path);
+                }
+                catch { }
+
+                await Task.Delay(8);
+            }
+
+            foreach (string path in boardPaths)
+            {
+                // 鼠标正在划过 Dock 或展板正在展开时主动让路，保证前端零掉帧
+                if (dockPointerActive || hasActiveDockIconMotion || isLaunchBoardTransitionRunning)
+                    await WaitForDockIdleAsync(maxWaitMs: 1200);
+
                 try { ShellIconProvider.Get(path); } catch { }
+
+                // 轻微让片，平滑摊开 Shell I/O 与 GC 压力
+                await Task.Delay(6);
             }
         }
         catch (Exception ex)
@@ -86,7 +130,7 @@ public partial class MainWindow
         _ = Task.Run(async () =>
         {
             await Task.Delay(1800);
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TriggerAppFreshnessScan(forceRescan: false));
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () => TriggerAppFreshnessScan(forceRescan: false));
         });
     }
 
@@ -114,8 +158,11 @@ public partial class MainWindow
 
         Task.Run(() =>
         {
+            ThreadPriority prevPriority = Thread.CurrentThread.Priority;
             try
             {
+                try { Thread.CurrentThread.Priority = ThreadPriority.BelowNormal; } catch { }
+
                 var updatedDock = new List<(AppItem Item, string NewIconPath)>();
                 var updatedBoard = new List<(AppItem Item, string NewIconPath)>();
 
@@ -164,6 +211,7 @@ public partial class MainWindow
             }
             finally
             {
+                try { Thread.CurrentThread.Priority = prevPriority; } catch { }
                 Interlocked.Exchange(ref appFreshnessScanInFlight, 0);
             }
         });
@@ -177,6 +225,15 @@ public partial class MainWindow
         bool first = true;
         foreach (var (item, launchPath, iconPath) in snapshot)
         {
+            // 若用户正在划过 Dock 或展板正在转场，短暂停顿让出 CPU 与磁盘 I/O
+            int yieldCount = 0;
+            while (yieldCount < 16 &&
+                   (dockPointerActive || hasActiveDockIconMotion || isLaunchBoardTransitionRunning))
+            {
+                Thread.Sleep(25);
+                yieldCount++;
+            }
+
             bool synced = AppFreshnessHelper.TrySyncShortcutIfOutdated(launchPath, forceRescan && first);
             first = false;
 

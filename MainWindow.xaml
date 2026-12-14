@@ -759,6 +759,12 @@
                                                             ScaleY="1"/>
                                         </Border.RenderTransform>
 
+                                        <!-- 单图标 GPU 位图缓存：预缓存阴影与图标位图，悬停缩放零重绘 -->
+                                        <Border.CacheMode>
+                                            <BitmapCache RenderAtScale="1.5"
+                                                         SnapsToDevicePixels="False"/>
+                                        </Border.CacheMode>
+
                                         <!-- 柔和发光：图标不是一张干瘪的平图 -->
                                         <Border.Effect>
                                             <DropShadowEffect BlurRadius="20"
@@ -1106,14 +1112,9 @@
         </Border>
 
         <!-- ================================= -->
-        <!-- 渲染缓存 CacheMode=BitmapCache      -->
-        <!-- 空闲时把整块 DockBody 画成一张位图，省重绘 -->
-        <!-- 但展开过渡期间（尺寸每帧都在变）必须临时摘掉：-->
-        <!-- 缓存每帧重画反而拖慢「新一帧」的推送，      -->
-        <!-- 而且旧缓存位图会被系统当成残影贴出来（含 Logo）-->
-        <!-- 摘掉与装回分别在 MainWindow.xaml.cs 的       -->
-        <!-- PrepareCollapseLogoForExpand() /            -->
-        <!-- Collapse_Completed() 里                     -->
+        <!-- 不再在 DockBody 根节点挂 BitmapCache： -->
+        <!-- 液态玻璃与图标悬停都会逐帧更新，整块缓存反而 -->
+        <!-- 导致每帧整棵子树全量重绘；缓存已下沉到单图标层 -->
         <!-- ================================= -->
 
         <Border x:Name="DockBody"
@@ -1129,8 +1130,6 @@
                 ClipToBounds="True"
 
                 Background="Transparent"
-
-                CacheMode="BitmapCache"
 
                 Panel.ZIndex="10"
 
@@ -1638,13 +1637,29 @@
 
                                 <Border.RenderTransform>
 
-                                    <ScaleTransform
+                                    <TransformGroup>
 
-                                        ScaleX="1"
+                                        <ScaleTransform
 
-                                        ScaleY="1"/>
+                                            ScaleX="1"
+
+                                            ScaleY="1"/>
+
+                                        <TranslateTransform
+
+                                            X="0"
+
+                                            Y="0"/>
+
+                                    </TransformGroup>
 
                                 </Border.RenderTransform>
+
+                                <!-- 单图标 GPU 位图缓存：预缓存 DropShadow 与 HighQuality 图标，悬停缩放零着色器重算 -->
+                                <Border.CacheMode>
+                                    <BitmapCache RenderAtScale="1.5"
+                                                 SnapsToDevicePixels="False"/>
+                                </Border.CacheMode>
 
                                 <Border.Effect>
 

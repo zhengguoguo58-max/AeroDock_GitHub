@@ -4,6 +4,29 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.6] - 2026-12-14
+
+### Performance & Motion / 高刷性能与动效打磨
+
+- **解锁显示器原生高刷上限（60–360Hz 自适应）**：
+  - 启动时通过 Win32 `EnumDisplaySettings` 自动探测多屏最高刷新率并覆写 WPF `Timeline.DesiredFrameRateProperty`，彻底突破 WPF 默认 60 FPS 动画锁，高刷屏悬停与转场丝滑满帧，空闲时零额外占用。
+- **Dock 图标悬停升级为 VSync 连续高斯波浪弹簧物理**：
+  - 彻底替代离散 `MouseEnter/MouseLeave` + `DoubleAnimation`，基于 `CompositionTarget.Rendering` + 240Hz 子步进半隐式欧拉弹簧驱动连续高斯波浪放大（`1.24x` + `-3.5px` 微抬），支持系统精简动画模式。
+  - 每帧实时比对指针位置，彻底根治快速划过时图标卡在放大状态的问题；静止后自动休眠零占用。
+- **渲染缓存重构与背景脏行增量上传**：
+  - 移除 `DockBody` 根节点反向拖垮性能的整块 `BitmapCache` 及每帧 `DockBody.Opacity` 离屏组透明渲染，下沉为单图标 `BitmapCache(RenderAtScale=1.5)`，悬停缩放零 `DropShadowEffect` 重算。
+  - `DesktopBackdropCapture` 升级为精确脏行区域增量 `WritePixels` 上传 + 无锁版本快路径，局部刷新上传带宽大幅降低。
+- **彻底解决刚启动前几秒划过卡顿**：
+  - 移除 `MouseEnter` 阶段在 UI 线程同步触发的磁盘 / Shell / 开始菜单扫描（`GetDisplayName` / `GetIconTipFriendlyName`），改为纯内存判空 + 后台悬停让路预热；同时完整保留长时间闲置后点击九点阵秒开的后台预热机制。
+- **应用展板弹出/收起动效提速**：
+  - 弹出缩短至 `300ms`（`QuinticEase EaseOut`）、收起缩短至 `220ms`（`EaseIn`），转场期间为 `BoardContentLayer` 启用临时 GPU `BitmapCache`，彻底告别拖沓感，动画完成即释放以保持文字锐利。
+
+## [1.2.5] - 2026-12-14
+
+### Fixed & Improved / 修复与优化
+
+- **全环境启动适配**：修复只读目录（如 `Program Files`）图标缓存写入限制，补齐 `PerMonitorV2` 高 DPI 清单与全局崩溃保护。
+
 ## [1.2.4] - 2026-12-13
 
 ### Fixed & Improved / 修复与优化

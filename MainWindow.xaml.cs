@@ -146,10 +146,6 @@ public partial class MainWindow : Window
 
     private double liquidTime = 0;
 
-    // 呼吸时间
-
-    private double breathTime = 0;
-
     // 高光移动时间
 
     private double sweepTime = 0;
@@ -666,10 +662,6 @@ public partial class MainWindow : Window
     // 悬停放大：1.0 → 1.1
 
     private const double BoardHoverScale = 1.1;
-
-    private const double BoardHoverInDuration = 180;
-
-    private const double BoardHoverOutDuration = 240;
 
     // ==========================
     // Dock 容量：最多同时显示 12 个
@@ -1282,6 +1274,9 @@ public partial class MainWindow : Window
 
         StartAppFreshnessSync();
 
+        // 首帧布局完成后预先绑定 Dock 图标变换状态，避免首次悬停临时遍历视觉树
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, SyncDockIconMotionStates);
+
     }
 
     // ==========================
@@ -1292,6 +1287,8 @@ public partial class MainWindow : Window
         object? sender,
         NotifyCollectionChangedEventArgs e)
     {
+
+        dockIconMotionStatesDirty = true;
 
         // 启动恢复阶段不做动画
 
@@ -3013,11 +3010,9 @@ public partial class MainWindow : Window
         else
         {
 
-            // 展开收尾：把展开期间临时摘掉的渲染缓存装回去
-            // 缓存内容会在下次用到时自动重画，装回来的过程看不出来
-
-            DockBody.CacheMode =
-                new BitmapCache();
+            // 展开收尾：不再给 DockBody 根节点挂载 BitmapCache，
+            // 避免液态玻璃与图标悬停触发整块 Dock 每帧重绘
+            DockBody.CacheMode = null;
 
             // 展开收尾：停掉首帧那个 0.05 秒的淡入 Storyboard
             // Logo 的可见性在展开状态下就是 Collapsed，
@@ -5782,6 +5777,8 @@ public partial class MainWindow : Window
                 if(!isLaunchBoardOpen)
                     return;
 
+                SetBoardTransitionContentCache(true);
+
                 launchBoardStoryboard =
                     BuildLaunchBoardStoryboard(
                         true);
@@ -5799,6 +5796,29 @@ public partial class MainWindow : Window
 
     }
 
+    private void SetBoardTransitionContentCache(bool enabled)
+    {
+        if(BoardContentLayer == null)
+            return;
+
+        if(enabled)
+        {
+            if(BoardContentLayer.CacheMode == null)
+            {
+                BoardContentLayer.CacheMode = new BitmapCache
+                {
+                    RenderAtScale = 1.0,
+                    EnableClearType = true,
+                    SnapsToDevicePixels = false
+                };
+            }
+        }
+        else
+        {
+            BoardContentLayer.CacheMode = null;
+        }
+    }
+
     // 展开动画播完：基值归位成"完整展板" + 清掉"正在跑"的标记
     // 只摆基值，不动可见性 / 尺寸（展板本来就该这么待着）
 
@@ -5812,6 +5832,8 @@ public partial class MainWindow : Window
 
         if(!isLaunchBoardOpen)
             return;
+
+        SetBoardTransitionContentCache(false);
 
         ResetLaunchBoardTransitionBasesToEndState(
             true);
@@ -6119,6 +6141,8 @@ public partial class MainWindow : Window
             PrepareLaunchBoardTransitionBases(
                 false);
 
+            SetBoardTransitionContentCache(true);
+
             launchBoardStoryboard =
                 BuildLaunchBoardStoryboard(
                     false);
@@ -6148,6 +6172,8 @@ public partial class MainWindow : Window
 
         // 变换 / 透明度基值一次归位成"隐藏起来的完整展板"
         // 免得下次打开时基值还停在上一轮的小点
+
+        SetBoardTransitionContentCache(false);
 
         ResetLaunchBoardTransitionBasesToEndState(
             false);
@@ -6180,6 +6206,8 @@ public partial class MainWindow : Window
 
         if(isLaunchBoardOpen)
             return;
+
+        SetBoardTransitionContentCache(false);
 
         // 变换 / 透明度基值一次归位（缩放 1 / 平移 0 / 隐藏）
         // 动画的 HoldEnd 还压在上面，这里先把基值摆好
@@ -6475,10 +6503,17 @@ public partial class MainWindow : Window
         double portalX = launchBoardPortalOffsetX;
         double portalY = launchBoardPortalOffsetY;
 
+        bool reducedMotion = !SystemParameters.ClientAreaAnimation;
+
         if (opening)
         {
-            TimeSpan openDuration = TimeSpan.FromMilliseconds(560);
-            var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+            // Apple HIG 干脆利落的弹出节奏：300ms（精简动画模式 150ms），
+            // QuinticEase(EaseOut) 起步瞬发、尾段丝滑减速，彻底消除 560ms CubicEase 的拖沓感
+            double openMs = reducedMotion ? 150.0 : 300.0;
+            double transMs = reducedMotion ? 140.0 : 275.0;
+            TimeSpan openDuration = TimeSpan.FromMilliseconds(openMs);
+            var easeOut = new QuinticEase { EasingMode = EasingMode.EaseOut };
+            easeOut.Freeze();
 
             // ① Clip Rect：从九点阵中心压缩小团(36×36)丝滑展开铺平到完整展板
             var clipRectAnim = new RectAnimation
@@ -6518,12 +6553,12 @@ public partial class MainWindow : Window
             Storyboard.SetTargetProperty(radYAnim, new PropertyPath(LaunchBoardClipRadiusYPath));
             storyboard.Children.Add(radYAnim);
 
-            // ③ TranslateX & TranslateY：从九点阵按钮正中心(portalX, +portalY)飞出至展板原位(0, 0)
+            // ③ TranslateX & TranslateY：从九点阵按钮正中心飞出至展板原位(0, 0)
             var transXAnim = new DoubleAnimation
             {
                 From = launchBoardFromTranslateX,
                 To = 0.0,
-                Duration = new Duration(TimeSpan.FromMilliseconds(520)),
+                Duration = new Duration(TimeSpan.FromMilliseconds(transMs)),
                 EasingFunction = easeOut,
                 FillBehavior = FillBehavior.HoldEnd
             };
@@ -6535,7 +6570,7 @@ public partial class MainWindow : Window
             {
                 From = launchBoardFromTranslateY,
                 To = 0.0,
-                Duration = new Duration(TimeSpan.FromMilliseconds(520)),
+                Duration = new Duration(TimeSpan.FromMilliseconds(transMs)),
                 EasingFunction = easeOut,
                 FillBehavior = FillBehavior.HoldEnd
             };
@@ -6543,19 +6578,19 @@ public partial class MainWindow : Window
             Storyboard.SetTargetProperty(transYAnim, new PropertyPath(LaunchBoardTranslateYPath));
             storyboard.Children.Add(transYAnim);
 
-            // ④ 容器透明度：开口前 110ms 快速清晰现身
+            // ④ 容器透明度：前 70ms 迅速清晰现身
             var boardOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
             boardOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            boardOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), easeOut));
+            boardOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(reducedMotion ? 55.0 : 70.0)), easeOut));
             boardOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(openDuration)));
             Storyboard.SetTarget(boardOpAnim, LaunchBoard);
             Storyboard.SetTargetProperty(boardOpAnim, new PropertyPath(LaunchBoardOpacityPath));
             storyboard.Children.Add(boardOpAnim);
 
-            // ⑤ 内容层透明度：刚钻出小口就清晰露出正常大小的图标，绝不缩放变形
+            // ⑤ 内容层透明度：125ms 内干脆露出图标
             var contentOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
             contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromContentOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            contentOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(210)), easeOut));
+            contentOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(reducedMotion ? 85.0 : 125.0)), easeOut));
             contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(openDuration)));
             Storyboard.SetTarget(contentOpAnim, BoardContentLayer);
             Storyboard.SetTargetProperty(contentOpAnim, new PropertyPath(LaunchBoardOpacityPath));
@@ -6563,17 +6598,21 @@ public partial class MainWindow : Window
         }
         else
         {
-            TimeSpan closeDuration = TimeSpan.FromMilliseconds(480);
-            var easeInOut = new CubicEase { EasingMode = EasingMode.EaseInOut };
-            var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
+            // 收起干脆收束：220ms（精简模式 120ms），QuadraticEase/CubicEase(EaseIn) 无起步犹豫
+            double closeMs = reducedMotion ? 120.0 : 220.0;
+            TimeSpan closeDuration = TimeSpan.FromMilliseconds(closeMs);
+            var easeCloseClip = new QuadraticEase { EasingMode = EasingMode.EaseIn };
+            var easeCloseMove = new CubicEase { EasingMode = EasingMode.EaseIn };
+            easeCloseClip.Freeze();
+            easeCloseMove.Freeze();
 
-            // ① Clip Rect：从完整展板卷缩聚拢成九点阵上方的小团(36×36)
+            // ① Clip Rect：从完整展板迅速聚拢回九点阵小团(36×36)
             var clipRectAnim = new RectAnimation
             {
                 From = launchBoardFromClipRect,
                 To = bundleRect,
                 Duration = new Duration(closeDuration),
-                EasingFunction = easeInOut,
+                EasingFunction = easeCloseClip,
                 FillBehavior = FillBehavior.HoldEnd
             };
             Storyboard.SetTarget(clipRectAnim, LaunchBoard);
@@ -6586,7 +6625,7 @@ public partial class MainWindow : Window
                 From = launchBoardFromClipRadius,
                 To = 18.0,
                 Duration = new Duration(closeDuration),
-                EasingFunction = easeInOut,
+                EasingFunction = easeCloseClip,
                 FillBehavior = FillBehavior.HoldEnd
             };
             Storyboard.SetTarget(radXAnim, LaunchBoard);
@@ -6598,20 +6637,20 @@ public partial class MainWindow : Window
                 From = launchBoardFromClipRadius,
                 To = 18.0,
                 Duration = new Duration(closeDuration),
-                EasingFunction = easeInOut,
+                EasingFunction = easeCloseClip,
                 FillBehavior = FillBehavior.HoldEnd
             };
             Storyboard.SetTarget(radYAnim, LaunchBoard);
             Storyboard.SetTargetProperty(radYAnim, new PropertyPath(LaunchBoardClipRadiusYPath));
             storyboard.Children.Add(radYAnim);
 
-            // ③ TranslateX & TranslateY：先在上方卷成一团，再顺势加速从小口吸回九点阵正中心
+            // ③ TranslateX & TranslateY：顺势加速吸回九点阵正中心
             var transXAnim = new DoubleAnimation
             {
                 From = launchBoardFromTranslateX,
                 To = portalX,
                 Duration = new Duration(closeDuration),
-                EasingFunction = easeIn,
+                EasingFunction = easeCloseMove,
                 FillBehavior = FillBehavior.HoldEnd
             };
             Storyboard.SetTarget(transXAnim, LaunchBoard);
@@ -6623,27 +6662,26 @@ public partial class MainWindow : Window
                 From = launchBoardFromTranslateY,
                 To = portalY,
                 Duration = new Duration(closeDuration),
-                EasingFunction = easeIn,
+                EasingFunction = easeCloseMove,
                 FillBehavior = FillBehavior.HoldEnd
             };
             Storyboard.SetTarget(transYAnim, LaunchBoard);
             Storyboard.SetTargetProperty(transYAnim, new PropertyPath(LaunchBoardTranslateYPath));
             storyboard.Children.Add(transYAnim);
 
-            // ④ 容器透明度：卷缩钻入小口全程可见，最后 120ms 彻底吸进九点阵内部消失
+            // ④ 容器透明度：最后 80ms 融进九点阵消失
             var boardOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
             boardOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            boardOpAnim.KeyFrames.Add(new LinearDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360))));
-            boardOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(closeDuration), easeIn));
+            boardOpAnim.KeyFrames.Add(new LinearDoubleKeyFrame(launchBoardFromBoardOpacity, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(closeMs * 0.62))));
+            boardOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(closeDuration), easeCloseMove));
             Storyboard.SetTarget(boardOpAnim, LaunchBoard);
             Storyboard.SetTargetProperty(boardOpAnim, new PropertyPath(LaunchBoardOpacityPath));
             storyboard.Children.Add(boardOpAnim);
 
-            // ⑤ 内容层透明度：卷缩成小团时依然可见正常大小图标（与参考视频一致），入洞前淡出
+            // ⑤ 内容层透明度：前 110ms 干净淡出
             var contentOpAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.HoldEnd };
             contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(launchBoardFromContentOpacity, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            contentOpAnim.KeyFrames.Add(new LinearDoubleKeyFrame(launchBoardFromContentOpacity, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(310))));
-            contentOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(440)), easeIn));
+            contentOpAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(closeMs * 0.55)), easeCloseClip));
             contentOpAnim.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(closeDuration)));
             Storyboard.SetTarget(contentOpAnim, BoardContentLayer);
             Storyboard.SetTargetProperty(contentOpAnim, new PropertyPath(LaunchBoardOpacityPath));
@@ -7579,53 +7617,45 @@ public partial class MainWindow : Window
             return;
         }
 
-        DoubleAnimation iconFade =
-            new DoubleAnimation
-            {
-
-                To = 1,
-
-                Duration =
-                TimeSpan.FromMilliseconds(200),
-
-                EasingFunction =
-                new CubicEase
+        if(Math.Abs(IconPanel.Opacity - 1.0) > 0.005)
+        {
+            DoubleAnimation iconFade =
+                new DoubleAnimation
                 {
 
-                    EasingMode =
-                    EasingMode.EaseOut
+                    To = 1,
 
-                }
+                    Duration =
+                    TimeSpan.FromMilliseconds(200),
 
-            };
+                    EasingFunction = HoverEaseOut
 
-        IconPanel.BeginAnimation(
-            OpacityProperty,
-            iconFade);
+                };
 
-        DoubleAnimation move =
-            new DoubleAnimation
-            {
+            IconPanel.BeginAnimation(
+                OpacityProperty,
+                iconFade);
+        }
 
-                To = 0,
-
-                Duration =
-                TimeSpan.FromMilliseconds(300),
-
-                EasingFunction =
-                new CubicEase
+        if(Math.Abs(DockTransform.Y) > 0.05)
+        {
+            DoubleAnimation move =
+                new DoubleAnimation
                 {
 
-                    EasingMode =
-                    EasingMode.EaseOut
+                    To = 0,
 
-                }
+                    Duration =
+                    TimeSpan.FromMilliseconds(300),
 
-            };
+                    EasingFunction = HoverEaseOut
 
-        DockTransform.BeginAnimation(
-            TranslateTransform.YProperty,
-            move);
+                };
+
+            DockTransform.BeginAnimation(
+                TranslateTransform.YProperty,
+                move);
+        }
 
     }
 
@@ -7668,6 +7698,8 @@ public partial class MainWindow : Window
         MouseEventArgs e)
     {
 
+        dockPointerActive = true;
+
         Point p =
             e.GetPosition(
                 DockBody);
@@ -7707,12 +7739,29 @@ public partial class MainWindow : Window
     // Liquid Glass + 水凝胶核心
     // ==========================
 
+    private long lastDockRenderTicks;
+
     private void DockRendering(
         object? sender,
         EventArgs e)
     {
 
+        long nowTicks = Stopwatch.GetTimestamp();
+        double dtSeconds = 1.0 / 60.0;
+        if(lastDockRenderTicks != 0)
+        {
+            dtSeconds = Math.Clamp(
+                (nowTicks - lastDockRenderTicks) /
+                (double)Stopwatch.Frequency,
+                0.0005,
+                0.05);
+        }
+        lastDockRenderTicks = nowTicks;
+        double dt60 = dtSeconds * 60.0;
+
         StepVsyncWindowDrag();
+
+        StepDockIconHoverPhysics(dtSeconds);
 
         UpdateLiquidGlassFrame();
 
@@ -7770,170 +7819,101 @@ public partial class MainWindow : Window
         }
 
         // ==========================
-        // 水凝胶弹簧运动
+        // 传统磨砂回退层动画（仅在未启用 GPU 液态玻璃且对应层可见时运行）
+        // 避免在 LiquidGlass 激活时白白刷新 Opacity=0 的画刷，
+        // 同时保持 DockBody.Opacity=1.0 以免触发整棵子树离屏组透明渲染
         // ==========================
 
-        double forceX =
-            glassTarget.X - gelX;
-
-        double forceY =
-            glassTarget.Y - gelY;
-
-        gelVelocityX +=
-            forceX *
-            gelSpring;
-
-        gelVelocityY +=
-            forceY *
-            gelSpring;
-
-        gelVelocityX *=
-            gelDamping;
-
-        gelVelocityY *=
-            gelDamping;
-
-        gelX +=
-            gelVelocityX;
-
-        gelY +=
-            gelVelocityY;
-
-        gelX =
-            Math.Max(
-                0,
-                Math.Min(
-                    1,
-                    gelX));
-
-        gelY =
-            Math.Max(
-                0,
-                Math.Min(
-                    1,
-                    gelY));
-
-        // ==========================
-        // 光晕缓慢跟随
-        // ==========================
-
-        glassCurrent.X +=
-        (
-            gelX -
-            glassCurrent.X
-        )
-        *
-        0.12;
-
-        glassCurrent.Y +=
-        (
-            gelY -
-            glassCurrent.Y
-        )
-        *
-        0.12;
-
-        if(GlassBrush != null)
+        if(!isLiquidGlassActive)
         {
 
-            GlassBrush.GradientOrigin =
-                glassCurrent;
+            if(GlassBrush != null &&
+               DockGlassFrost != null &&
+               DockGlassFrost.Opacity > 0.001)
+            {
 
-        }
+                double forceX =
+                    glassTarget.X - gelX;
 
-        // ==========================
-        // 液体内部缓慢流动
-        // ==========================
+                double forceY =
+                    glassTarget.Y - gelY;
 
-        liquidTime +=
-            0.012;
+                gelVelocityX +=
+                    forceX *
+                    gelSpring *
+                    dt60;
 
-        if(GlassBrush != null)
-        {
+                gelVelocityY +=
+                    forceY *
+                    gelSpring *
+                    dt60;
 
-            double liquidX =
-                0.35
-                +
-                Math.Sin(liquidTime)
-                *
-                0.08;
+                double dampingFactor =
+                    Math.Pow(gelDamping, dt60);
 
-            double liquidY =
-                0.28
-                +
-                Math.Cos(
-                    liquidTime *
-                    0.7)
-                *
-                0.06;
+                gelVelocityX *=
+                    dampingFactor;
 
-            GlassBrush.GradientOrigin =
-                new Point
-                (
+                gelVelocityY *=
+                    dampingFactor;
 
-                    (
-                        glassCurrent.X
-                        +
-                        liquidX
-                    )
-                    /
-                    2,
+                gelX =
+                    Math.Clamp(
+                        gelX + gelVelocityX * dt60,
+                        0,
+                        1);
 
-                    (
-                        glassCurrent.Y
-                        +
-                        liquidY
-                    )
-                    /
-                    2
+                gelY =
+                    Math.Clamp(
+                        gelY + gelVelocityY * dt60,
+                        0,
+                        1);
 
-                );
+                double follow =
+                    1.0 - Math.Pow(1.0 - 0.12, dt60);
 
-        }
+                glassCurrent.X +=
+                    (gelX - glassCurrent.X) * follow;
 
-        // ==========================
-        // 玻璃呼吸
-        // ==========================
+                glassCurrent.Y +=
+                    (gelY - glassCurrent.Y) * follow;
 
-        breathTime +=
-            0.018;
+                liquidTime +=
+                    0.012 * dt60;
 
-        double opacity =
-            0.94
-            +
-            Math.Sin(
-                breathTime)
-            *
-            0.03;
+                double liquidX =
+                    0.35 +
+                    Math.Sin(liquidTime) * 0.08;
 
-        DockBody.Opacity =
-            opacity;
+                double liquidY =
+                    0.28 +
+                    Math.Cos(liquidTime * 0.7) * 0.06;
 
-        // ==========================
-        // 动态高光流动
-        // ==========================
+                GlassBrush.GradientOrigin =
+                    new Point(
+                        (glassCurrent.X + liquidX) * 0.5,
+                        (glassCurrent.Y + liquidY) * 0.5);
 
-        sweepTime +=
-            0.008;
+            }
 
-        if(LightSweep != null)
-        {
+            if(LightSweep != null &&
+               DockGlassSweep != null &&
+               DockGlassSweep.Opacity > 0.001)
+            {
 
-            double offset =
-                Math.Sin(
-                    sweepTime)
-                *
-                0.8;
+                sweepTime +=
+                    0.008 * dt60;
 
-            LightSweep.StartPoint =
-                new Point(
-                    -1 + offset,
-                    0);
+                double offset =
+                    Math.Sin(sweepTime) * 0.8;
 
-            LightSweep.EndPoint =
-                new Point(
-                    1 + offset,
-                    1);
+                LightSweep.StartPoint =
+                    new Point(-1 + offset, 0);
+
+                LightSweep.EndPoint =
+                    new Point(1 + offset, 1);
+
+            }
 
         }
 
@@ -12489,55 +12469,367 @@ public partial class MainWindow : Window
     }
 
     // ==========================
-    // 图标放大
+    // 图标放大：VSync 连续高斯波浪弹簧物理（Dock）+ 零卡死平滑回弹（展板）
     // ==========================
+
+    private sealed class DockIconMotionState
+    {
+        public Border Border = null!;
+        public FrameworkElement Container = null!;
+        public ScaleTransform Scale = null!;
+        public TranslateTransform Translate = null!;
+        public double CurrentScale = 1.0;
+        public double ScaleVelocity = 0.0;
+        public double CurrentLift = 0.0;
+        public double LiftVelocity = 0.0;
+    }
+
+    private readonly List<DockIconMotionState> dockIconMotionStates = new();
+    private bool dockIconMotionStatesDirty = true;
+    private bool dockPointerActive = false;
+    private bool hasActiveDockIconMotion = false;
+    private Border? activeHoveredBoardIcon = null;
+
+    private static readonly QuarticEase HoverEaseOut = CreateFrozenHoverEaseOut();
+
+    private static QuarticEase CreateFrozenHoverEaseOut()
+    {
+        QuarticEase ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private static Border? FindFirstIconBorder(DependencyObject? root)
+    {
+        if(root == null)
+            return null;
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for(int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if(child is Border border)
+                return border;
+
+            Border? nested = FindFirstIconBorder(child);
+            if(nested != null)
+                return nested;
+        }
+
+        return null;
+    }
+
+    private static void EnsureDockIconTransforms(
+        Border border,
+        out ScaleTransform scale,
+        out TranslateTransform translate)
+    {
+        if(border.RenderTransform is TransformGroup group && !group.IsFrozen)
+        {
+            ScaleTransform? foundScale = null;
+            TranslateTransform? foundTranslate = null;
+
+            foreach(Transform child in group.Children)
+            {
+                if(foundScale == null && child is ScaleTransform st && !st.IsFrozen)
+                    foundScale = st;
+                else if(foundTranslate == null && child is TranslateTransform tt && !tt.IsFrozen)
+                    foundTranslate = tt;
+            }
+
+            if(foundScale == null)
+            {
+                foundScale = new ScaleTransform(1.0, 1.0);
+                group.Children.Insert(0, foundScale);
+            }
+
+            if(foundTranslate == null)
+            {
+                foundTranslate = new TranslateTransform(0.0, 0.0);
+                group.Children.Add(foundTranslate);
+            }
+
+            scale = foundScale;
+            translate = foundTranslate;
+            return;
+        }
+
+        scale = new ScaleTransform(1.0, 1.0);
+        translate = new TranslateTransform(0.0, 0.0);
+        TransformGroup created = new TransformGroup();
+        created.Children.Add(scale);
+        created.Children.Add(translate);
+        border.RenderTransform = created;
+    }
+
+    private void SyncDockIconMotionStates()
+    {
+        int itemCount = IconPanel.Items.Count;
+        if(!dockIconMotionStatesDirty && dockIconMotionStates.Count == itemCount)
+        {
+            bool allValid = true;
+            for(int i = 0; i < dockIconMotionStates.Count; i++)
+            {
+                if(!dockIconMotionStates[i].Border.IsLoaded)
+                {
+                    allValid = false;
+                    break;
+                }
+            }
+
+            if(allValid)
+                return;
+        }
+
+        Dictionary<Border, DockIconMotionState>? previous = null;
+        if(dockIconMotionStates.Count > 0)
+        {
+            previous = new Dictionary<Border, DockIconMotionState>(dockIconMotionStates.Count);
+            for(int i = 0; i < dockIconMotionStates.Count; i++)
+                previous[dockIconMotionStates[i].Border] = dockIconMotionStates[i];
+        }
+
+        dockIconMotionStates.Clear();
+
+        for(int i = 0; i < itemCount; i++)
+        {
+            if(IconPanel.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement container)
+                continue;
+
+            Border? border = FindFirstIconBorder(container);
+            if(border == null)
+                continue;
+
+            if(previous != null && previous.TryGetValue(border, out DockIconMotionState? reused))
+            {
+                reused.Container = container;
+                dockIconMotionStates.Add(reused);
+                continue;
+            }
+
+            EnsureDockIconTransforms(border, out ScaleTransform scale, out TranslateTransform translate);
+
+            // 清掉可能残留的 WPF 时间线，完全交给 VSync 弹簧逐帧驱动
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            translate.BeginAnimation(TranslateTransform.YProperty, null);
+
+            dockIconMotionStates.Add(new DockIconMotionState
+            {
+                Border = border,
+                Container = container,
+                Scale = scale,
+                Translate = translate,
+                CurrentScale = scale.ScaleX,
+                CurrentLift = translate.Y
+            });
+        }
+
+        dockIconMotionStatesDirty = dockIconMotionStates.Count != itemCount;
+    }
+
+    private void StepDockIconHoverPhysics(double dtSeconds)
+    {
+        if(!dockPointerActive && !hasActiveDockIconMotion)
+            return;
+
+        if(!IsLoaded || !IsVisible || IconPanel == null || DockBody == null)
+        {
+            dockPointerActive = false;
+            hasActiveDockIconMotion = false;
+            return;
+        }
+
+        SyncDockIconMotionStates();
+        if(dockIconMotionStates.Count == 0)
+        {
+            dockPointerActive = false;
+            hasActiveDockIconMotion = false;
+            return;
+        }
+
+        bool pointerInWave = false;
+        double pointerIconX = 0.0;
+
+        if(!isCollapsed &&
+           !isCollapseAnimating &&
+           !isVsyncWindowDragging &&
+           GetCursorPos(out VsyncDragPoint cursorPx))
+        {
+            try
+            {
+                Point screenPt = new Point(cursorPx.X, cursorPx.Y);
+                Point dockPt = DockBody.PointFromScreen(screenPt);
+
+                if(dockPt.X >= -6 &&
+                   dockPt.X <= DockBody.ActualWidth + 6 &&
+                   dockPt.Y >= -6 &&
+                   dockPt.Y <= DockBody.ActualHeight + 6)
+                {
+                    Point iconPt = IconPanel.PointFromScreen(screenPt);
+                    if(iconPt.X >= -26 && iconPt.X <= IconPanel.ActualWidth + 26)
+                    {
+                        pointerInWave = true;
+                        pointerIconX = iconPt.X;
+                    }
+                }
+            }
+            catch
+            {
+                pointerInWave = false;
+            }
+        }
+
+        dockPointerActive = pointerInWave;
+
+        bool reducedMotion = !SystemParameters.ClientAreaAnimation;
+        double maxExtraScale = reducedMotion ? 0.12 : 0.24;
+        double maxLiftY = reducedMotion ? 0.0 : -3.5;
+        double sigma = reducedMotion ? 48.0 : 76.0;
+        double invTwoSigmaSq = 1.0 / (2.0 * sigma * sigma);
+        double stiffness = reducedMotion ? 500.0 : 460.0;
+        double damping = reducedMotion ? 45.0 : 34.0;
+
+        const double maxSubStep = 1.0 / 240.0;
+        int steps = Math.Max(1, (int)Math.Ceiling(dtSeconds / maxSubStep));
+        double h = dtSeconds / steps;
+
+        bool anyMoving = false;
+
+        for(int i = 0; i < dockIconMotionStates.Count; i++)
+        {
+            DockIconMotionState state = dockIconMotionStates[i];
+            double targetScale = 1.0;
+            double targetLift = 0.0;
+
+            if(pointerInWave)
+            {
+                Vector offset = VisualTreeHelper.GetOffset(state.Container);
+                double width = state.Container.ActualWidth;
+                if(width <= 0.1)
+                    width = 80.0;
+
+                double centerX = offset.X + width * 0.5;
+                double dx = pointerIconX - centerX;
+                double weight = Math.Exp(-(dx * dx) * invTwoSigmaSq);
+                if(weight > 0.008)
+                {
+                    targetScale = 1.0 + maxExtraScale * weight;
+                    targetLift = maxLiftY * weight;
+                }
+            }
+
+            double s = state.CurrentScale;
+            double sv = state.ScaleVelocity;
+            double l = state.CurrentLift;
+            double lv = state.LiftVelocity;
+
+            for(int step = 0; step < steps; step++)
+            {
+                double sAccel = (targetScale - s) * stiffness - sv * damping;
+                sv += sAccel * h;
+                s += sv * h;
+
+                double lAccel = (targetLift - l) * stiffness - lv * damping;
+                lv += lAccel * h;
+                l += lv * h;
+            }
+
+            bool settled =
+                Math.Abs(targetScale - s) < 0.0004 &&
+                Math.Abs(sv) < 0.002 &&
+                Math.Abs(targetLift - l) < 0.02 &&
+                Math.Abs(lv) < 0.05;
+
+            if(settled)
+            {
+                s = targetScale;
+                sv = 0.0;
+                l = targetLift;
+                lv = 0.0;
+            }
+            else
+            {
+                anyMoving = true;
+            }
+
+            state.CurrentScale = s;
+            state.ScaleVelocity = sv;
+            state.CurrentLift = l;
+            state.LiftVelocity = lv;
+
+            if(Math.Abs(state.Scale.ScaleX - s) > 0.0001)
+            {
+                state.Scale.ScaleX = s;
+                state.Scale.ScaleY = s;
+            }
+
+            if(Math.Abs(state.Translate.Y - l) > 0.01)
+            {
+                state.Translate.Y = l;
+            }
+        }
+
+        hasActiveDockIconMotion = pointerInWave || anyMoving;
+    }
+
+    private static ScaleTransform EnsureMutableScaleTransform(Border border)
+    {
+        if(border.RenderTransform is ScaleTransform existing && !existing.IsFrozen)
+            return existing;
+
+        ScaleTransform created = new ScaleTransform(1.0, 1.0);
+        border.RenderTransform = created;
+        return created;
+    }
+
+    private static void AnimateIconScale(
+        Border border,
+        double targetScale,
+        double baseDurationMs,
+        double fullSpan)
+    {
+        ScaleTransform scale = EnsureMutableScaleTransform(border);
+        double current = scale.ScaleX;
+        double delta = Math.Abs(targetScale - current);
+        if(delta < 0.001)
+        {
+            // 关键：即便当前值恰好等于目标值，也必须撤销可能仍在跑的反向动画，
+            // 否则快速划过时同帧 MouseLeave 会让 MouseEnter 的放大动画继续跑完并卡在放大态
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.ScaleX = targetScale;
+            scale.ScaleY = targetScale;
+            return;
+        }
+
+        double ratio = Math.Clamp(delta / fullSpan, 0.25, 1.0);
+        TimeSpan duration = TimeSpan.FromMilliseconds(baseDurationMs * ratio);
+
+        DoubleAnimation animX = new DoubleAnimation
+        {
+            To = targetScale,
+            Duration = duration,
+            EasingFunction = HoverEaseOut
+        };
+
+        DoubleAnimation animY = new DoubleAnimation
+        {
+            To = targetScale,
+            Duration = duration,
+            EasingFunction = HoverEaseOut
+        };
+
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animX, HandoffBehavior.SnapshotAndReplace);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animY, HandoffBehavior.SnapshotAndReplace);
+    }
 
     private void Icon_MouseEnter(
         object sender,
         MouseEventArgs e)
     {
 
-        Border border =
-            sender as Border;
-
-        if(border == null)
-            return;
-
-        ScaleTransform scale =
-            new ScaleTransform(
-                1,
-                1);
-
-        border.RenderTransform =
-            scale;
-
-        DoubleAnimation animation =
-            new DoubleAnimation
-            {
-
-                To = 1.25,
-
-                Duration =
-                TimeSpan.FromMilliseconds(180),
-
-                EasingFunction =
-                new CubicEase
-                {
-
-                    EasingMode =
-                    EasingMode.EaseOut
-
-                }
-
-            };
-
-        scale.BeginAnimation(
-            ScaleTransform.ScaleXProperty,
-            animation);
-
-        scale.BeginAnimation(
-            ScaleTransform.ScaleYProperty,
-            animation);
+        dockPointerActive = true;
 
     }
 
@@ -12546,47 +12838,8 @@ public partial class MainWindow : Window
         MouseEventArgs e)
     {
 
-        Border border =
-            sender as Border;
-
-        if(border == null)
-            return;
-
-        ScaleTransform scale =
-            new ScaleTransform(
-                1.25,
-                1.25);
-
-        border.RenderTransform =
-            scale;
-
-        DoubleAnimation animation =
-            new DoubleAnimation
-            {
-
-                To = 1,
-
-                Duration =
-                TimeSpan.FromMilliseconds(180),
-
-                EasingFunction =
-                new CubicEase
-                {
-
-                    EasingMode =
-                    EasingMode.EaseOut
-
-                }
-
-            };
-
-        scale.BeginAnimation(
-            ScaleTransform.ScaleXProperty,
-            animation);
-
-        scale.BeginAnimation(
-            ScaleTransform.ScaleYProperty,
-            animation);
+        // Dock 图标的缩放回弹由 StepDockIconHoverPhysics 在每个 VSync 帧根据实时指针坐标统一驱动，
+        // 彻底杜绝快速划过丢失 MouseLeave 导致的图标卡在放大状态
 
     }
 
@@ -12749,6 +13002,17 @@ public partial class MainWindow : Window
     // 时间到了鼠标还停在图标上，才真的弹出来
     // ==========================
 
+    private static bool HasIconTipSource(FrameworkElement element)
+    {
+        if(element.DataContext is AppItem app)
+        {
+            return !string.IsNullOrWhiteSpace(app.Name) ||
+                   !string.IsNullOrWhiteSpace(app.LaunchPath);
+        }
+
+        return false;
+    }
+
     private void QueueIconTip(
         object sender)
     {
@@ -12759,9 +13023,10 @@ public partial class MainWindow : Window
         if(element == null)
             return;
 
-        // 没名字又没路径：没东西可显示，不弹
+        // 仅做纯内存判空，绝不在 MouseEnter 时同步扫磁盘 / Shell / 开始菜单；
+        // 真正的友好名称解析推迟到 500ms 悬停定时器真正触发时（且后台会静默预热缓存）
 
-        if(GetIconTipText(element).Length == 0)
+        if(!HasIconTipSource(element))
         {
 
             HideIconTip(
@@ -17744,29 +18009,44 @@ public partial class MainWindow : Window
     // 每次换一个新的 ScaleTransform 再动到目标值
     // ==========================
 
+    private void ResetBoardIconHover(Border border)
+    {
+        AnimateIconScale(
+            border,
+            1.0,
+            165,
+            BoardHoverScale - 1.0);
+
+        Border? glow = FindBoardGlow(border);
+        if(glow != null)
+        {
+            FadeElement(
+                glow,
+                0,
+                0,
+                165,
+                EasingMode.EaseOut);
+        }
+    }
+
     private void BoardIcon_MouseEnter(
         object sender,
         MouseEventArgs e)
     {
 
-        Border? border =
-            sender as Border;
-
-        if(border == null)
+        if(sender is not Border border)
             return;
 
-        ScaleTransform scale =
-            new ScaleTransform(
-                1,
-                1);
+        if(activeHoveredBoardIcon != null && activeHoveredBoardIcon != border)
+            ResetBoardIconHover(activeHoveredBoardIcon);
 
-        border.RenderTransform =
-            scale;
+        activeHoveredBoardIcon = border;
 
-        AnimateBoardSlot(
-            scale,
+        AnimateIconScale(
+            border,
             BoardHoverScale,
-            BoardHoverInDuration);
+            140,
+            BoardHoverScale - 1.0);
 
         Border? glow =
             FindBoardGlow(border);
@@ -17778,7 +18058,7 @@ public partial class MainWindow : Window
                 glow,
                 1,
                 0,
-                BoardHoverInDuration,
+                140,
                 EasingMode.EaseOut);
 
         }
@@ -17790,90 +18070,13 @@ public partial class MainWindow : Window
         MouseEventArgs e)
     {
 
-        Border? border =
-            sender as Border;
-
-        if(border == null)
+        if(sender is not Border border)
             return;
 
-        ScaleTransform scale =
-            new ScaleTransform(
-                BoardHoverScale,
-                BoardHoverScale);
+        if(activeHoveredBoardIcon == border)
+            activeHoveredBoardIcon = null;
 
-        border.RenderTransform =
-            scale;
-
-        AnimateBoardSlot(
-            scale,
-            1,
-            BoardHoverOutDuration);
-
-        Border? glow =
-            FindBoardGlow(border);
-
-        if(glow != null)
-        {
-
-            FadeElement(
-                glow,
-                0,
-                0,
-                BoardHoverOutDuration,
-                EasingMode.EaseOut);
-
-        }
-
-    }
-
-    // 一条 CubicEase 同时驱动 X / Y
-    // 两个属性各给一条动画，互不共用时钟
-
-    private static void AnimateBoardSlot(
-        ScaleTransform scale,
-        double to,
-        double durationMilliseconds)
-    {
-
-        scale.BeginAnimation(
-            ScaleTransform.ScaleXProperty,
-            CreateBoardScaleAnimation(
-                to,
-                durationMilliseconds));
-
-        scale.BeginAnimation(
-            ScaleTransform.ScaleYProperty,
-            CreateBoardScaleAnimation(
-                to,
-                durationMilliseconds));
-
-    }
-
-    private static DoubleAnimation CreateBoardScaleAnimation(
-        double to,
-        double durationMilliseconds)
-    {
-
-        return new DoubleAnimation
-        {
-
-            To =
-            to,
-
-            Duration =
-            TimeSpan.FromMilliseconds(
-                durationMilliseconds),
-
-            EasingFunction =
-            new CubicEase
-            {
-
-                EasingMode =
-                EasingMode.EaseOut
-
-            }
-
-        };
+        ResetBoardIconHover(border);
 
     }
 
