@@ -1123,6 +1123,8 @@
 
                 Height="100"
 
+                Opacity="0"
+
                 VerticalAlignment="Bottom"
 
                 CornerRadius="50"
@@ -1187,6 +1189,7 @@
 
                 <Border CornerRadius="50"
                         x:Name="DockGlassBase"
+                        Opacity="0"
                         IsHitTestVisible="False">
 
                     <Border.Background>
@@ -1282,7 +1285,7 @@
 
                 <Border CornerRadius="50"
                         x:Name="DockGlassFrost"
-                        Opacity="0.22"
+                        Opacity="0"
                         IsHitTestVisible="False">
 
                     <Border.Background>
@@ -1320,6 +1323,7 @@
 
                 <Border CornerRadius="50"
                         x:Name="DockGlassInnerShadow"
+                        Opacity="0"
                         IsHitTestVisible="False">
 
                     <Border.Background>
@@ -1365,7 +1369,7 @@
 
                         x:Name="DockGlassSweep"
 
-                        Opacity="0.38"
+                        Opacity="0"
 
                         IsHitTestVisible="False">
 
@@ -1409,7 +1413,7 @@
 
                         x:Name="DockGlassRipple"
 
-                        Opacity="0.18"
+                        Opacity="0"
 
                         IsHitTestVisible="False">
 
@@ -1454,6 +1458,7 @@
                 <Border CornerRadius="50"
                         x:Name="DockGlassEdge"
                         BorderThickness="1.2"
+                        Opacity="0"
                         IsHitTestVisible="False">
 
                     <Border.BorderBrush>
@@ -1492,6 +1497,7 @@
                         x:Name="DockGlassInnerLine"
                         Margin="1.2"
                         BorderThickness="1.8"
+                        Opacity="0"
                         IsHitTestVisible="False">
 
                     <Border.BorderBrush>

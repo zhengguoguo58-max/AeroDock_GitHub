@@ -1243,6 +1243,10 @@ public partial class MainWindow : Window
 
         UpdateIconModeUi();
 
+        // 先初始化 GPU 液态玻璃，避免 LoadDockSettings 阶段短暂走传统磨砂分支导致启动瞬间闪出上下白边
+
+        InitializeLiquidGlass();
+
         // 两个材质滑块（背景透明度 / 背景模糊度）：读上次存的值并应用
         // 文件缺失 / 损坏 / 没权限都只是回默认值
         // LoadDockSettings 内部全程 try-catch，绝不挡启动
@@ -1266,9 +1270,8 @@ public partial class MainWindow : Window
 
         ShowDock();
 
-        // 初始化 GPU 液态玻璃实时背景折射
-
-        InitializeLiquidGlass();
+        // 液态玻璃与材质设置全部就绪后再整体显现 DockBody，确保首帧胶囊与图标同步出现（零白边、零裸图标）
+        DockBody.Opacity = 1.0;
 
         // 启动应用新鲜度自动同步（外部应用升级后自动同步快捷方式与图标）
 
@@ -4065,6 +4068,10 @@ public partial class MainWindow : Window
     private void ApplyDockMaterialCore(
         bool animate)
     {
+        // 窗口尚未完成 Loaded / InitializeLiquidGlass 前，禁止 InitializeComponent 期间
+        // Slider.ValueChanged 提前点亮传统磨砂回退层（DockGlassInnerLine 上下白边）
+        if(!IsLoaded && !isLiquidGlassActive)
+            return;
 
         double alpha =
             dockOpacityValue;

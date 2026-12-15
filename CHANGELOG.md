@@ -4,6 +4,16 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.8] - 2026-12-16
+
+### Fixed & Improved / 修复与优化
+
+- **彻底修复关闭或最小化外部窗口时 Dock 液态玻璃背景卡住旧窗口最后一帧的问题**：
+  - 在 `DesktopBackdropCapture` 后台 STA 线程接入进程外轻量 `SetWinEventHook`（`WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS`），精准监听外部顶层窗口的关闭销毁、隐藏、最小化/还原与前台切换事件。
+  - 收到事件后合并防抖并执行立即 + `120ms` + `320ms` 三段式尾帧补刷（`updateSharedMultiVisual` + `DCompCommit`），完整覆盖 Windows 窗口关闭/最小化淡出动画结束后的纯桌面最终帧。
+- **彻底消除每次打开 AeroDock 瞬间上下白边闪现与裸图标闪屏**：
+  - 将传统磨砂回退层与 `DockBody` 设为初始隐藏，阻止 `InitializeComponent` 阶段滑块初始化提前点亮旧磨砂白边（`DockGlassInnerLine`），待 `InitializeLiquidGlass()` 与用户材质设置全部就绪后再统一显现，首帧即为完整液态玻璃胶囊与全部图标。
+
 ## [1.2.7] - 2026-12-15
 
 ### Fixed & Improved / 修复与优化

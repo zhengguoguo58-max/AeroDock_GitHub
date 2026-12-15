@@ -42,6 +42,16 @@ public sealed class DesktopBackdropCapture : IDisposable
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint PM_REMOVE = 0x0001;
+    private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    private const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+    private const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+    private const uint EVENT_OBJECT_DESTROY = 0x8001;
+    private const uint EVENT_OBJECT_HIDE = 0x8003;
+    private const int OBJID_WINDOW = 0;
+    private const int CHILDID_SELF = 0;
+    private const uint GA_ROOT = 2;
 
     private const int DWMWA_CLOAKED = 14;
 
@@ -432,6 +442,10 @@ public sealed class DesktopBackdropCapture : IDisposable
         IntPtr stagingTex = IntPtr.Zero;
         int stagingW = 0;
         int stagingH = 0;
+        IntPtr hookForeground = IntPtr.Zero;
+        IntPtr hookMinimize = IntPtr.Zero;
+        IntPtr hookDestroyHide = IntPtr.Zero;
+        WinEventDelegate? winEventProc = null;
 
         IDirect3DDevice? winrtDevice = null;
         GraphicsCaptureItem? captureItem = null;
@@ -457,6 +471,10 @@ public sealed class DesktopBackdropCapture : IDisposable
         bool wasDesktopLocked = !IsInputDesktopActive();
         int startupNudgeCount = 0;
         long lastNudgeMs = 0;
+        bool externalRefreshImmediate = false;
+        long externalRefreshMidAtMs = -1;
+        long externalRefreshTailAtMs = -1;
+        long lastExternalEventMs = -1000;
 
         try
         {
@@ -630,6 +648,38 @@ public sealed class DesktopBackdropCapture : IDisposable
             ShowWindow(carrierHwnd, SW_SHOWNOACTIVATE);
             PumpMessages();
 
+            // 监听外部顶层窗口关闭/隐藏/最小化/前台切换：
+            // 解决关闭窗口后 DWM 对 Cloaked 离屏 SharedMultiWindowVisual 延迟推帧导致 Dock 背景卡在旧窗口最后一帧的问题
+            winEventProc = (_, eventType, hwnd, idObject, idChild, _, _) =>
+            {
+                if (idObject != OBJID_WINDOW || idChild != CHILDID_SELF || hwnd == IntPtr.Zero)
+                    return;
+
+                if (eventType != EVENT_OBJECT_DESTROY && GetAncestor(hwnd, GA_ROOT) != hwnd)
+                    return;
+
+                long evMs = sw.ElapsedMilliseconds;
+                if (evMs - lastExternalEventMs >= 40)
+                    externalRefreshImmediate = true;
+
+                externalRefreshMidAtMs = evMs + 120;
+                externalRefreshTailAtMs = evMs + 320;
+                lastExternalEventMs = evMs;
+                try
+                {
+                    if (!_disposed)
+                        _wakeEvent.Set();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            };
+
+            const uint hookFlags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+            hookForeground = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, winEventProc, 0, 0, hookFlags);
+            hookMinimize = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, winEventProc, 0, 0, hookFlags);
+            hookDestroyHide = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, IntPtr.Zero, winEventProc, 0, 0, hookFlags);
+
             _hasEverInitialized = true;
             if (!_initEvent.IsSet)
             {
@@ -657,6 +707,39 @@ public sealed class DesktopBackdropCapture : IDisposable
                 }
 
                 long nowMs = sw.ElapsedMilliseconds;
+
+                // 外部窗口关闭/隐藏/最小化/切换后的三段式尾帧补刷（立即 + 120ms + 320ms 动画结束）
+                bool needExternalRefresh = false;
+                if (externalRefreshImmediate)
+                {
+                    externalRefreshImmediate = false;
+                    needExternalRefresh = true;
+                }
+                if (externalRefreshMidAtMs >= 0 && nowMs >= externalRefreshMidAtMs)
+                {
+                    externalRefreshMidAtMs = -1;
+                    needExternalRefresh = true;
+                }
+                if (externalRefreshTailAtMs >= 0 && nowMs >= externalRefreshTailAtMs)
+                {
+                    externalRefreshTailAtMs = -1;
+                    needExternalRefresh = true;
+                }
+
+                if (needExternalRefresh && !wasDesktopLocked)
+                {
+                    UpdateMultiWindowExclusionsIfChanged(
+                        updateSharedMultiVisual,
+                        multiWinThumb,
+                        carrierHwnd,
+                        ownerHwnd,
+                        monLeft, monTop, monW, monH,
+                        excludedList,
+                        lastExcludedList,
+                        ref lastExclMonLeft, ref lastExclMonTop, ref lastExclMonW, ref lastExclMonH,
+                        force: true);
+                    DCompCommit(dcompDevice);
+                }
 
                 // 跨屏时才切换显示器区域（同屏内拖动绝不改变纹理尺寸或原点）
                 var monBounds = WinForms.Screen.FromPoint(new System.Drawing.Point(fcx, fcy)).Bounds;
@@ -852,6 +935,11 @@ public sealed class DesktopBackdropCapture : IDisposable
         }
         finally
         {
+            if (hookDestroyHide != IntPtr.Zero) { try { UnhookWinEvent(hookDestroyHide); } catch { } }
+            if (hookMinimize != IntPtr.Zero) { try { UnhookWinEvent(hookMinimize); } catch { } }
+            if (hookForeground != IntPtr.Zero) { try { UnhookWinEvent(hookForeground); } catch { } }
+            GC.KeepAlive(winEventProc);
+
             if (captureItem != null)
             {
                 try { captureItem.Closed -= OnWgcItemClosed; } catch { }
@@ -1567,6 +1655,15 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+    private delegate void WinEventDelegate(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime);
+
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int DwmpCreateSharedThumbnailVisualDelegate(
         IntPtr hwndDestination,
@@ -1739,6 +1836,22 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetUserObjectInformationW(IntPtr hObj, int nIndex, [Out] char[] pvInfo, uint nLength, out uint lpnLengthNeeded);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        IntPtr hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
     [DllImport("user32.dll")]
     private static extern IntPtr DispatchMessageW(ref MSG lpMsg);
