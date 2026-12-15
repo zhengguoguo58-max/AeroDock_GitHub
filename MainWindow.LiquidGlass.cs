@@ -14,6 +14,8 @@ namespace GlassDock;
 public partial class MainWindow
 {
     private DesktopBackdropCapture? sharedBackdropCapture;
+    private System.Windows.Threading.DispatcherTimer? liquidGlassRebuildTimer;
+    private bool pendingRebuildClearFrame;
 
     private LiquidGlassEffect? dockLiquidGlassEffect;
     private ImageBrush? dockBackdropBrush;
@@ -184,6 +186,8 @@ public partial class MainWindow
             }
 
             SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChangedForLiquidGlass;
+            SystemEvents.SessionSwitch += OnSystemSessionSwitchForLiquidGlass;
+            SystemEvents.DisplaySettingsChanged += OnSystemDisplaySettingsChangedForLiquidGlass;
             LocationChanged += OnWindowLocationChangedForLiquidGlass;
 
             ApplyDockMaterial();
@@ -214,6 +218,18 @@ public partial class MainWindow
     {
         try
         {
+            if (liquidGlassRebuildTimer != null)
+            {
+                liquidGlassRebuildTimer.Stop();
+                liquidGlassRebuildTimer = null;
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
             LocationChanged -= OnWindowLocationChangedForLiquidGlass;
         }
         catch
@@ -230,12 +246,103 @@ public partial class MainWindow
 
         try
         {
+            SystemEvents.SessionSwitch -= OnSystemSessionSwitchForLiquidGlass;
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            SystemEvents.DisplaySettingsChanged -= OnSystemDisplaySettingsChangedForLiquidGlass;
+        }
+        catch
+        {
+        }
+
+        try
+        {
             sharedBackdropCapture?.Dispose();
             sharedBackdropCapture = null;
         }
         catch
         {
         }
+    }
+
+    private void ScheduleLiquidGlassBackdropRebuild(int delayMs, bool clearCurrentFrame)
+    {
+        if (clearCurrentFrame)
+            pendingRebuildClearFrame = true;
+
+        if (liquidGlassRebuildTimer == null)
+        {
+            liquidGlassRebuildTimer = new System.Windows.Threading.DispatcherTimer();
+            liquidGlassRebuildTimer.Tick += (_, _) =>
+            {
+                liquidGlassRebuildTimer?.Stop();
+                bool shouldClear = pendingRebuildClearFrame;
+                pendingRebuildClearFrame = false;
+
+                LoadDesktopWallpaperForRefraction();
+                if (sharedBackdropCapture != null)
+                {
+                    if (!sharedBackdropCapture.IsLiveCaptureActive)
+                    {
+                        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                        if (hwnd != IntPtr.Zero)
+                            sharedBackdropCapture.TryEnableExclusion(hwnd);
+                    }
+                    else
+                    {
+                        sharedBackdropCapture.RequestRebuild(clearCurrentFrame: shouldClear);
+                    }
+                }
+                UpdateLiquidGlassFrame(urgentCapture: true);
+            };
+        }
+
+        liquidGlassRebuildTimer.Stop();
+        liquidGlassRebuildTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, delayMs));
+        liquidGlassRebuildTimer.Start();
+    }
+
+    private void OnSystemSessionSwitchForLiquidGlass(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock ||
+            e.Reason == SessionSwitchReason.ConsoleDisconnect ||
+            e.Reason == SessionSwitchReason.RemoteDisconnect)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                liquidGlassRebuildTimer?.Stop();
+                sharedBackdropCapture?.InvalidateCurrentFrame();
+                sharedBackdropCapture?.Pause();
+            });
+            return;
+        }
+
+        if (e.Reason == SessionSwitchReason.SessionUnlock ||
+            e.Reason == SessionSwitchReason.SessionLogon ||
+            e.Reason == SessionSwitchReason.ConsoleConnect ||
+            e.Reason == SessionSwitchReason.RemoteConnect)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                // 解锁瞬间仅作废旧帧并回退静态壁纸，等锁屏完全淡出后再统一重建一次捕获管线
+                sharedBackdropCapture?.InvalidateCurrentFrame();
+                UpdateLiquidGlassFrame(urgentCapture: false);
+                ScheduleLiquidGlassBackdropRebuild(delayMs: 450, clearCurrentFrame: true);
+            });
+        }
+    }
+
+    private void OnSystemDisplaySettingsChangedForLiquidGlass(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            ScheduleLiquidGlassBackdropRebuild(delayMs: 300, clearCurrentFrame: false);
+        });
     }
 
     private void OnWindowLocationChangedForLiquidGlass(object? sender, EventArgs e)

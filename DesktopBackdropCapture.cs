@@ -104,6 +104,8 @@ public sealed class DesktopBackdropCapture : IDisposable
     private int _readyDirtyHeight;
     private long _readyVersion;
     private long _uploadedVersion;
+    private long _frameEpoch;
+    private long _uploadedEpoch;
 
     // UI 线程独占：Dock 与大展板共用同一张固定全屏坐标系 WriteableBitmap
     private byte[]? _uiOwnedPixels;
@@ -122,11 +124,13 @@ public sealed class DesktopBackdropCapture : IDisposable
     private readonly AutoResetEvent _wakeEvent = new(false);
     private readonly ManualResetEventSlim _initEvent = new(false);
     private volatile bool _initSucceeded;
+    private volatile bool _hasEverInitialized;
+    private volatile bool _rebuildRequested;
     private Thread? _workerThread;
 
     public bool IsLiveCaptureActive => _captureActive && !_disposed;
     public WriteableBitmap? Bitmap => _targetBitmap;
-    public bool HasFrame => _hasUploadedFrame && _targetBitmap != null;
+    public bool HasFrame => _hasUploadedFrame && _targetBitmap != null && _uploadedEpoch == Volatile.Read(ref _frameEpoch);
     public CapturedFrameInfo CurrentFrameInfo => _uploadedInfo;
 
     public DesktopBackdropCapture(bool ownsExclusion = true, int minIntervalMs = 16)
@@ -179,7 +183,7 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     private void StartWorkerIfNeeded()
     {
-        if (_workerThread != null)
+        if (_workerThread != null && _workerThread.IsAlive)
             return;
 
         _workerThread = new Thread(CaptureLoop)
@@ -232,6 +236,42 @@ public sealed class DesktopBackdropCapture : IDisposable
     }
 
     /// <summary>
+    /// 仅作废当前已缓存帧（不立刻重建），让 UI 立即回退静态壁纸，避免解锁淡出期间残留锁屏画面。
+    /// </summary>
+    public void InvalidateCurrentFrame()
+    {
+        if (_disposed)
+            return;
+
+        InvalidateFramesInternal();
+    }
+
+    /// <summary>
+    /// 请求后台线程重建 DWM + WGC 捕获管线（用于开机锁屏解锁、显示器拓扑变更或捕获停帧自愈）。
+    /// clearCurrentFrame 为 true 时会立刻作废旧帧，使 UI 在拿到新首帧前先回退静态壁纸，避免残留锁屏画面。
+    /// </summary>
+    public void RequestRebuild(bool clearCurrentFrame = false)
+    {
+        if (_disposed || !_captureActive)
+            return;
+
+        if (clearCurrentFrame)
+            InvalidateFramesInternal();
+
+        _rebuildRequested = true;
+        _wakeEvent.Set();
+    }
+
+    private void InvalidateFramesInternal()
+    {
+        lock (_frameLock)
+        {
+            _readyPixels = null;
+            _frameEpoch++;
+        }
+    }
+
+    /// <summary>
     /// UI 线程调用：若后台已产出新帧，通过三缓冲原子交换取走像素并写入固定全屏 WriteableBitmap。
     /// </summary>
     public bool TryUploadLatestFrame()
@@ -239,17 +279,20 @@ public sealed class DesktopBackdropCapture : IDisposable
         if (_disposed || !_captureActive)
             return false;
 
+        long currentEpoch = Volatile.Read(ref _frameEpoch);
         if (Volatile.Read(ref _readyVersion) == _uploadedVersion)
-            return _hasUploadedFrame;
+            return _hasUploadedFrame && _uploadedEpoch == currentEpoch;
 
         byte[]? pixels;
         int left, top, w, h, dirtyTop, dirtyHeight;
         long ver;
+        long epoch;
 
         lock (_frameLock)
         {
+            epoch = _frameEpoch;
             if (_readyVersion == _uploadedVersion || _readyPixels == null || _readyW < 4 || _readyH < 4)
-                return _hasUploadedFrame;
+                return _hasUploadedFrame && _uploadedEpoch == epoch;
 
             pixels = _readyPixels;
             _readyPixels = null;
@@ -291,13 +334,14 @@ public sealed class DesktopBackdropCapture : IDisposable
 
             _uploadedInfo = new CapturedFrameInfo(left, top, w, h);
             _uploadedVersion = ver;
+            _uploadedEpoch = epoch;
             _hasUploadedFrame = true;
             return true;
         }
         catch (Exception ex)
         {
             Debug.WriteLine("DesktopBackdropCapture 上传帧失败: " + ex.Message);
-            return _hasUploadedFrame;
+            return _hasUploadedFrame && _uploadedEpoch == Volatile.Read(ref _frameEpoch);
         }
     }
 
@@ -333,6 +377,44 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     private void CaptureLoop()
     {
+        int consecutiveFailures = 0;
+
+        while (!_disposed)
+        {
+            // 若当前处于锁屏/登录安全桌面且曾初始化过，等待切回用户交互桌面再重建管线
+            if (_hasEverInitialized && !IsInputDesktopActive())
+            {
+                _wakeEvent.WaitOne(250);
+                continue;
+            }
+
+            _rebuildRequested = false;
+            bool sessionOk = RunCaptureSessionOnce();
+
+            if (_disposed)
+                break;
+
+            // 首次初始化失败（如系统不支持 WGC 或 DWM 序号不可用），直接退出并回退静态壁纸
+            if (!_hasEverInitialized)
+                break;
+
+            if (sessionOk)
+            {
+                consecutiveFailures = 0;
+                if (_rebuildRequested)
+                    _wakeEvent.WaitOne(120);
+            }
+            else
+            {
+                consecutiveFailures++;
+                int backoffMs = Math.Min(3000, 400 * consecutiveFailures);
+                _wakeEvent.WaitOne(backoffMs);
+            }
+        }
+    }
+
+    private bool RunCaptureSessionOnce()
+    {
         IntPtr dwmMod = IntPtr.Zero;
         IntPtr ownerHwnd = IntPtr.Zero;
         IntPtr carrierHwnd = IntPtr.Zero;
@@ -356,6 +438,9 @@ public sealed class DesktopBackdropCapture : IDisposable
         Direct3D11CaptureFramePool? framePool = null;
         GraphicsCaptureSession? captureSession = null;
 
+        // 每次新建/重建会话时清空去重快照，确保新首帧一定会被发布到 UI
+        _lastPublishedPixels = null;
+
         int monLeft = 0;
         int monTop = 0;
         int monW = 1920;
@@ -367,6 +452,11 @@ public sealed class DesktopBackdropCapture : IDisposable
 
         Stopwatch sw = Stopwatch.StartNew();
         long lastExcludeCheckMs = -1000;
+        long lastFrameMs = 0;
+        bool receivedAnyFrame = false;
+        bool wasDesktopLocked = !IsInputDesktopActive();
+        int startupNudgeCount = 0;
+        long lastNudgeMs = 0;
 
         try
         {
@@ -483,27 +573,13 @@ public sealed class DesktopBackdropCapture : IDisposable
                 force: true);
             lastExcludeCheckMs = sw.ElapsedMilliseconds;
 
-            IntPtr shellHwnd = GetShellWindow();
-            if (shellHwnd != IntPtr.Zero && GetWindowRect(shellHwnd, out RECT shellRect))
-            {
-                var thumbProps = new DWM_THUMBNAIL_PROPERTIES
-                {
-                    dwFlags = 0x0400001F,
-                    rcDestination = new RECT { left = 0, top = 0, right = monW, bottom = monH },
-                    rcSource = new RECT
-                    {
-                        left = Math.Max(0, monLeft - shellRect.left),
-                        top = Math.Max(0, monTop - shellRect.top),
-                        right = Math.Max(1, monLeft - shellRect.left + monW),
-                        bottom = Math.Max(1, monTop - shellRect.top + monH)
-                    },
-                    opacity = 255,
-                    fVisible = true,
-                    fSourceClientAreaOnly = false
-                };
-
-                createSharedThumbVisual(carrierHwnd, shellHwnd, 2, ref thumbProps, dcompDevice, out desktopVisual, out desktopThumb);
-            }
+            TryCreateDesktopShellVisual(
+                createSharedThumbVisual,
+                carrierHwnd,
+                dcompDevice,
+                monLeft, monTop, monW, monH,
+                out desktopVisual,
+                out desktopThumb);
 
             CheckHr(DCompDesktopCreateVisual(dcompDevice, out rootVisual));
             if (desktopVisual != IntPtr.Zero)
@@ -530,6 +606,8 @@ public sealed class DesktopBackdropCapture : IDisposable
             if (captureItem == null)
                 throw new InvalidOperationException("CreateCaptureItemForWindow returned null");
 
+            captureItem.Closed += OnWgcItemClosed;
+
             var itemSize = captureItem.Size;
             int poolW = Math.Max(64, itemSize.Width);
             int poolH = Math.Max(64, itemSize.Height);
@@ -552,10 +630,14 @@ public sealed class DesktopBackdropCapture : IDisposable
             ShowWindow(carrierHwnd, SW_SHOWNOACTIVATE);
             PumpMessages();
 
-            _initSucceeded = true;
-            _initEvent.Set();
+            _hasEverInitialized = true;
+            if (!_initEvent.IsSet)
+            {
+                _initSucceeded = true;
+                _initEvent.Set();
+            }
 
-            while (!_disposed)
+            while (!_disposed && !_rebuildRequested)
             {
                 PumpMessages();
 
@@ -589,6 +671,30 @@ public sealed class DesktopBackdropCapture : IDisposable
                     int vl = GetSystemMetrics(76);
                     int vt = GetSystemMetrics(77);
                     SetWindowPos(carrierHwnd, IntPtr.Zero, vl - monW - 64, vt, monW, monH, SWP_NOZORDER | SWP_NOACTIVATE);
+
+                    // 跨屏时同步更新底层桌面缩略图到目标显示器，避免双屏拖动时壁纸背景停留在旧屏
+                    if (desktopVisual != IntPtr.Zero)
+                    {
+                        try { DCompVisualRemoveVisual(rootVisual, desktopVisual); } catch { }
+                        Marshal.Release(desktopVisual);
+                        desktopVisual = IntPtr.Zero;
+                    }
+                    if (desktopThumb != IntPtr.Zero)
+                    {
+                        try { DwmUnregisterThumbnail(desktopThumb); } catch { }
+                        desktopThumb = IntPtr.Zero;
+                    }
+                    if (TryCreateDesktopShellVisual(
+                        createSharedThumbVisual,
+                        carrierHwnd,
+                        dcompDevice,
+                        monLeft, monTop, monW, monH,
+                        out desktopVisual,
+                        out desktopThumb))
+                    {
+                        DCompVisualAddVisual(rootVisual, desktopVisual, false, multiWinVisual);
+                    }
+
                     UpdateMultiWindowExclusionsIfChanged(
                         updateSharedMultiVisual,
                         multiWinThumb,
@@ -610,6 +716,45 @@ public sealed class DesktopBackdropCapture : IDisposable
 
                 if (nowMs - lastExcludeCheckMs >= 500)
                 {
+                    // 1) 锁屏/安全桌面检测：锁屏期间绝不发布锁屏画面，解锁返回用户桌面后延迟重建管线
+                    bool desktopActive = IsInputDesktopActive();
+                    if (!desktopActive)
+                    {
+                        if (!wasDesktopLocked)
+                        {
+                            wasDesktopLocked = true;
+                            InvalidateFramesInternal();
+                        }
+                        lastExcludeCheckMs = nowMs;
+                        _wakeEvent.WaitOne(200);
+                        continue;
+                    }
+                    else if (wasDesktopLocked)
+                    {
+                        wasDesktopLocked = false;
+                        InvalidateFramesInternal();
+                        _wakeEvent.WaitOne(350);
+                        _rebuildRequested = true;
+                        break;
+                    }
+
+                    bool needCommit = false;
+
+                    // 2) 开机早期 explorer.exe 未就绪导致底层桌面缩略图缺失时，就绪后自动补挂
+                    if (desktopVisual == IntPtr.Zero &&
+                        TryCreateDesktopShellVisual(
+                            createSharedThumbVisual,
+                            carrierHwnd,
+                            dcompDevice,
+                            monLeft, monTop, monW, monH,
+                            out desktopVisual,
+                            out desktopThumb))
+                    {
+                        DCompVisualAddVisual(rootVisual, desktopVisual, false, multiWinVisual);
+                        needCommit = true;
+                    }
+
+                    // 3) 常规排除列表检查
                     if (UpdateMultiWindowExclusionsIfChanged(
                         updateSharedMultiVisual,
                         multiWinThumb,
@@ -621,8 +766,38 @@ public sealed class DesktopBackdropCapture : IDisposable
                         ref lastExclMonLeft, ref lastExclMonTop, ref lastExclMonW, ref lastExclMonH,
                         force: false))
                     {
-                        DCompCommit(dcompDevice);
+                        needCommit = true;
                     }
+
+                    // 4) 开机/重建初期停帧自愈（处理锁屏淡出瞬间抓到旧帧后 DWM 停帧的情况）
+                    if (nowMs <= 12000 && nowMs - lastFrameMs >= 2000 && nowMs - lastNudgeMs >= 2000)
+                    {
+                        if (startupNudgeCount < 2)
+                        {
+                            startupNudgeCount++;
+                            lastNudgeMs = nowMs;
+                            UpdateMultiWindowExclusionsIfChanged(
+                                updateSharedMultiVisual,
+                                multiWinThumb,
+                                carrierHwnd,
+                                ownerHwnd,
+                                monLeft, monTop, monW, monH,
+                                excludedList,
+                                lastExcludedList,
+                                ref lastExclMonLeft, ref lastExclMonTop, ref lastExclMonW, ref lastExclMonH,
+                                force: true);
+                            needCommit = true;
+                        }
+                        else if (!receivedAnyFrame && nowMs >= 6500)
+                        {
+                            _rebuildRequested = true;
+                            break;
+                        }
+                    }
+
+                    if (needCommit)
+                        DCompCommit(dcompDevice);
+
                     lastExcludeCheckMs = nowMs;
                 }
 
@@ -640,15 +815,20 @@ public sealed class DesktopBackdropCapture : IDisposable
                 {
                     using (latestFrame)
                     {
-                        ProcessFullMonitorFrame(
-                            latestFrame,
-                            d3dDevice,
-                            d3dContext,
-                            monLeft,
-                            monTop,
-                            ref stagingTex,
-                            ref stagingW,
-                            ref stagingH);
+                        if (!wasDesktopLocked)
+                        {
+                            ProcessFullMonitorFrame(
+                                latestFrame,
+                                d3dDevice,
+                                d3dContext,
+                                monLeft,
+                                monTop,
+                                ref stagingTex,
+                                ref stagingW,
+                                ref stagingH);
+                            receivedAnyFrame = true;
+                            lastFrameMs = sw.ElapsedMilliseconds;
+                        }
                     }
                 }
 
@@ -657,6 +837,8 @@ public sealed class DesktopBackdropCapture : IDisposable
                 int waitMs = (int)Math.Max(1, effectiveInterval - elapsed);
                 _wakeEvent.WaitOne(waitMs);
             }
+
+            return true;
         }
         catch (Exception ex)
         {
@@ -666,9 +848,15 @@ public sealed class DesktopBackdropCapture : IDisposable
                 _initSucceeded = false;
                 _initEvent.Set();
             }
+            return false;
         }
         finally
         {
+            if (captureItem != null)
+            {
+                try { captureItem.Closed -= OnWgcItemClosed; } catch { }
+            }
+
             if (framePool != null)
             {
                 try { framePool.FrameArrived -= OnWgcFrameArrived; } catch { }
@@ -693,7 +881,57 @@ public sealed class DesktopBackdropCapture : IDisposable
 
             if (carrierHwnd != IntPtr.Zero) DestroyWindow(carrierHwnd);
             if (ownerHwnd != IntPtr.Zero) DestroyWindow(ownerHwnd);
+            if (dwmMod != IntPtr.Zero) FreeLibrary(dwmMod);
         }
+    }
+
+    private static bool TryCreateDesktopShellVisual(
+        DwmpCreateSharedThumbnailVisualDelegate createSharedThumbVisual,
+        IntPtr carrierHwnd,
+        IntPtr dcompDevice,
+        int monLeft,
+        int monTop,
+        int monW,
+        int monH,
+        out IntPtr desktopVisual,
+        out IntPtr desktopThumb)
+    {
+        desktopVisual = IntPtr.Zero;
+        desktopThumb = IntPtr.Zero;
+
+        IntPtr shellHwnd = GetShellWindow();
+        if (shellHwnd == IntPtr.Zero || !GetWindowRect(shellHwnd, out RECT shellRect))
+            return false;
+
+        var thumbProps = new DWM_THUMBNAIL_PROPERTIES
+        {
+            dwFlags = 0x0400001F,
+            rcDestination = new RECT { left = 0, top = 0, right = monW, bottom = monH },
+            rcSource = new RECT
+            {
+                left = Math.Max(0, monLeft - shellRect.left),
+                top = Math.Max(0, monTop - shellRect.top),
+                right = Math.Max(1, monLeft - shellRect.left + monW),
+                bottom = Math.Max(1, monTop - shellRect.top + monH)
+            },
+            opacity = 255,
+            fVisible = true,
+            fSourceClientAreaOnly = false
+        };
+
+        if (createSharedThumbVisual(carrierHwnd, shellHwnd, 2, ref thumbProps, dcompDevice, out desktopVisual, out desktopThumb) >= 0 &&
+            desktopVisual != IntPtr.Zero)
+        {
+            return true;
+        }
+
+        if (desktopThumb != IntPtr.Zero)
+        {
+            try { DwmUnregisterThumbnail(desktopThumb); } catch { }
+            desktopThumb = IntPtr.Zero;
+        }
+        desktopVisual = IntPtr.Zero;
+        return false;
     }
 
     private static bool IsWindowCloaked(IntPtr hwnd)
@@ -790,8 +1028,59 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     private void OnWgcFrameArrived(Direct3D11CaptureFramePool sender, object args)
     {
-        if (!_disposed)
-            _wakeEvent.Set();
+        try
+        {
+            if (!_disposed)
+                _wakeEvent.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void OnWgcItemClosed(GraphicsCaptureItem sender, object args)
+    {
+        try
+        {
+            if (!_disposed)
+            {
+                _rebuildRequested = true;
+                _wakeEvent.Set();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private const uint DESKTOP_READOBJECTS = 0x0001;
+    private const int UOI_NAME = 2;
+
+    private static bool IsInputDesktopActive()
+    {
+        IntPtr hDesk = OpenInputDesktop(0, false, DESKTOP_READOBJECTS);
+        if (hDesk == IntPtr.Zero)
+            return false;
+
+        try
+        {
+            char[] nameBuf = new char[64];
+            if (!GetUserObjectInformationW(hDesk, UOI_NAME, nameBuf, (uint)(nameBuf.Length * sizeof(char)), out uint needed))
+                return true;
+
+            int charLen = (int)(needed / sizeof(char));
+            if (charLen > 0 && charLen <= nameBuf.Length && nameBuf[charLen - 1] == '\0')
+                charLen--;
+
+            return MemoryExtensions.Equals(
+                nameBuf.AsSpan(0, Math.Clamp(charLen, 0, nameBuf.Length)),
+                "Default".AsSpan(),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            CloseDesktop(hDesk);
+        }
     }
 
     private void ProcessFullMonitorFrame(
@@ -1095,6 +1384,13 @@ public sealed class DesktopBackdropCapture : IDisposable
         return fn(parentVisual, childVisual, insertAbove, refVisual);
     }
 
+    private static int DCompVisualRemoveVisual(IntPtr parentVisual, IntPtr childVisual)
+    {
+        IntPtr vt = Marshal.ReadIntPtr(parentVisual);
+        var fn = Marshal.GetDelegateForFunctionPointer<DCompRemoveVisualDelegate>(Marshal.ReadIntPtr(vt, 17 * IntPtr.Size));
+        return fn(parentVisual, childVisual);
+    }
+
     private static IntPtr GetTexture2DFromSurface(IntPtr surfaceAbi)
     {
         Guid iidAccess = IID_IDirect3DDxgiInterfaceAccess;
@@ -1315,6 +1611,9 @@ public sealed class DesktopBackdropCapture : IDisposable
     private delegate int DCompAddVisualDelegate(IntPtr self, IntPtr childVisual, [MarshalAs(UnmanagedType.Bool)] bool insertAbove, IntPtr refVisual);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DCompRemoveVisualDelegate(IntPtr self, IntPtr childVisual);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int CreateForWindowDelegate(IntPtr self, IntPtr hwnd, ref Guid iid, out IntPtr result);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -1342,6 +1641,9 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibraryW(string lpLibFileName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FreeLibrary(IntPtr hModule);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr GetProcAddress(IntPtr hModule, IntPtr procName);
@@ -1428,6 +1730,15 @@ public sealed class DesktopBackdropCapture : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool TranslateMessage(ref MSG lpMsg);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr OpenInputDesktop(uint dwFlags, [MarshalAs(UnmanagedType.Bool)] bool fInherit, uint dwDesiredAccess);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool CloseDesktop(IntPtr hDesktop);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetUserObjectInformationW(IntPtr hObj, int nIndex, [Out] char[] pvInfo, uint nLength, out uint lpnLengthNeeded);
 
     [DllImport("user32.dll")]
     private static extern IntPtr DispatchMessageW(ref MSG lpMsg);

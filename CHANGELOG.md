@@ -4,6 +4,18 @@ All notable changes to AeroDock are documented in this file.
 
 AeroDock 的所有重要变更都会记录在此文件中。
 
+## [1.2.7] - 2026-12-15
+
+### Fixed & Improved / 修复与优化
+
+- **彻底修复开机自启或锁屏解锁后液态玻璃背景残留锁屏界面、长时间不恢复的问题**：
+  - `DesktopBackdropCapture` 重构为可自动重建的捕获循环，新增输入桌面（`Default` / Winlogon 锁屏）检测与帧代际作废机制：锁屏期间不再发布锁屏画面并立刻作废旧帧，解锁返回桌面后先无缝回退静态壁纸，待锁屏淡出后自动重建 DWM + WGC 管线。
+  - 接入 `SystemEvents.SessionSwitch`（锁屏/解锁/登录）与 `SystemEvents.DisplaySettingsChanged`（分辨率/显示器拓扑/休眠唤醒变更），并监听 `GraphicsCaptureItem.Closed`，开机锁屏期间首次初始化失败也可在解锁后自动恢复实时折射。
+  - 补齐开机早期 `explorer.exe` 未就绪时的底层桌面缩略图延迟补挂与启动初期停帧自愈逻辑。
+- **多屏与资源稳定性修复**：
+  - 修复双屏/多屏拖动 Dock 跨屏时底层桌面壁纸仍停留在旧显示器的问题，跨屏时同步重建目标屏桌面层。
+  - 修复捕获管线重建时的 `dwmapi.dll` 模块句柄引用计数泄漏，以及程序退出时 WinRT 回调竞态 `ObjectDisposedException`。
+
 ## [1.2.6] - 2026-12-14
 
 ### Performance & Motion / 高刷性能与动效打磨
